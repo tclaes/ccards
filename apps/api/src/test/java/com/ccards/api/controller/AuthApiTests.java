@@ -115,6 +115,15 @@ class AuthApiTests {
 	}
 
 	@Test
+	void badEmailAndShortPasswordAreReportedTogether() {
+		register("not-an-email", "short1").expectStatus().isBadRequest()
+			.expectBody()
+			.jsonPath("$.errors.length()").isEqualTo(2)
+			.jsonPath("$.errors[?(@.field=='email')]").exists()
+			.jsonPath("$.errors[?(@.field=='password')]").exists();
+	}
+
+	@Test
 	void weakPasswordIs400AndNothingIsStored() {
 		String email = newEmail();
 

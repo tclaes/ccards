@@ -2,7 +2,7 @@
 
 ## 1. Contract
 
-- [x] 1.1 Add the `Auth` tag, `POST /api/auth/register` (`registerUser`, 201/400/409/500), `RegisterRequest` (`email`, `password` with `minLength: 12`) and `UserResponse` (`id`, `email`) to `libs/api-contract/openapi.yaml`; verify `npx nx run api-contract:validate` passes and the generated `AuthApi` (Java) and web client expose the operation
+- [x] 1.1 Add the `Auth` tag, `POST /api/auth/register` (`registerUser`, 201/400/409/500), `RegisterRequest` (`email`, `password`, rules in the descriptions only so the service can report every invalid field together) and `UserResponse` (`id`, `email`) to `libs/api-contract/openapi.yaml`; verify `npx nx run api-contract:validate` passes and the generated `AuthApi` (Java) and web client expose the operation
 
 ## 2. Storage
 

@@ -408,21 +408,23 @@ components:
         message:
           type: string
           example: must not be blank
+    # No length or format keywords on purpose: they would make the generated DTO reject the body
+    # before the service runs, so one request could report only some of its invalid fields.
     RegisterRequest:
       type: object
       required: [email, password]
       properties:
         email:
           type: string
-          maxLength: 254
-          description: Must be a valid e-mail address; surrounding spaces are ignored and letter case does not matter
+          description: |
+            A valid e-mail address of at most 254 characters. Surrounding spaces are
+            ignored and letter case does not matter.
           example: tom@example.com
         password:
           type: string
           format: password
-          minLength: 12
-          maxLength: 72
-          description: At least 12 characters and at most 72 bytes, with at least one letter and one digit
+          description: |
+            At least 12 characters and at most 72 bytes, with at least one letter and one digit.
           writeOnly: true
     UserResponse:
       type: object

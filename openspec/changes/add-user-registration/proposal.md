@@ -8,7 +8,7 @@ Every card already has an `owner_id`, but it points at a placeholder (`ccards.de
 
 - Add a `User` entity and a `users` table (Flyway migration): unique e-mail, password hash, status and roles.
 - Add `POST /api/auth/register`: validates the input, hashes the password with BCrypt through a `PasswordEncoder` and stores a new user with role `USER` and status `PENDING_VERIFICATION`. It answers `201` with the new user's `id` and `email`, never the hash.
-- Validate the password (length 12-72 characters, at least one letter and one digit) and the e-mail format. Violations are reported field by field in the existing problem-detail format.
+- Validate the password (at least 12 characters and at most 72 UTF-8 bytes, with at least one letter and one digit) and the e-mail format. Violations are reported field by field in the existing problem-detail format.
 - Reject an e-mail that is already registered with `409` (compared case-insensitively; e-mails are stored lower-cased).
 - Add Spring Security (`spring-boot-starter-security`) with a `PasswordEncoder` bean and a `UserDetailsService` that loads a user by e-mail. The filter chain permits every request for now, so the existing API behaves as before; CC-18 and CC-19 lock it down.
 - Extend `libs/api-contract/openapi.yaml` with the register operation and its request and response schemas.

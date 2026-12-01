@@ -68,15 +68,6 @@ class AuthControllerTests {
 	}
 
 	@Test
-	void tooShortPasswordIsRejected() {
-		assertThat(register("""
-				{"email":"tom@example.com","password":"short1"}"""))
-			.hasStatus(400)
-			.bodyJson()
-			.extractingPath("$.errors[*].field").asArray().containsExactly("password");
-	}
-
-	@Test
 	void duplicateEmailIs409Problem() {
 		given(service.register(any())).willThrow(new EmailAlreadyRegisteredException());
 
