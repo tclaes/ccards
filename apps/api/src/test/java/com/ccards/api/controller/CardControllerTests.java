@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.ccards.api.error.GlobalExceptionHandler;
 import com.ccards.api.repository.LoyaltyCard;
+import com.ccards.api.security.SecurityConfig;
 import com.ccards.api.service.CardNotFoundException;
 import com.ccards.api.service.BarcodeService;
 import com.ccards.api.service.CardService;
@@ -37,7 +38,7 @@ import com.ccards.api.service.CardSort;
 
 /** Web layer only: the service is mocked, so no database or Docker is needed. */
 @WebMvcTest(controllers = CardController.class, properties = "spring.datasource.url=jdbc:unused")
-@Import({ GlobalExceptionHandler.class, CardMapperImpl.class })
+@Import({ GlobalExceptionHandler.class, CardMapperImpl.class, SecurityConfig.class })
 class CardControllerTests {
 
 	private static final MediaType PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON;

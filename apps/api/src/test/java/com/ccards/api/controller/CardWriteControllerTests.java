@@ -23,13 +23,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequest
 
 import com.ccards.api.error.GlobalExceptionHandler;
 import com.ccards.api.repository.LoyaltyCard;
+import com.ccards.api.security.SecurityConfig;
 import com.ccards.api.service.CardNotFoundException;
 import com.ccards.api.service.BarcodeService;
 import com.ccards.api.service.CardService;
 import com.ccards.api.service.InvalidPatchException;
 
 @WebMvcTest(controllers = CardController.class, properties = "spring.datasource.url=jdbc:unused")
-@Import({ GlobalExceptionHandler.class, CardMapperImpl.class })
+@Import({ GlobalExceptionHandler.class, CardMapperImpl.class, SecurityConfig.class })
 class CardWriteControllerTests {
 
 	private static final MediaType MERGE_PATCH = MediaType.valueOf("application/merge-patch+json");

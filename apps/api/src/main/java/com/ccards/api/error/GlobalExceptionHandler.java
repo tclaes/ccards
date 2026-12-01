@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import com.ccards.api.service.BarcodeNotRenderableException;
 import com.ccards.api.service.CardNotFoundException;
+import com.ccards.api.service.EmailAlreadyRegisteredException;
 import com.ccards.api.service.InvalidPatchException;
 import com.ccards.api.service.UnsupportedFormatException;
 import com.ccards.api.service.UnsupportedSortException;
@@ -102,6 +103,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		// Never echo ex.getMessage(): keep the response generic.
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Card not found.");
 		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.NOT_FOUND, request);
+	}
+
+	@ExceptionHandler(EmailAlreadyRegisteredException.class)
+	protected ResponseEntity<Object> handleEmailAlreadyRegistered(EmailAlreadyRegisteredException ex,
+			WebRequest request) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+				"An account with this e-mail address already exists.");
+		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.CONFLICT, request);
 	}
 
 	@ExceptionHandler(UnsupportedFormatException.class)
