@@ -22,6 +22,7 @@ Both sides generate their types from `libs/api-contract/openapi.yaml`. Change th
 - Services return entities; the controller maps them to the generated DTOs with MapStruct (`CardMapper`), so entities and generated HTTP types never mix.
 - The database schema is owned by Flyway migrations; Hibernate only validates.
 - Failures are mapped to problem details in one place (`GlobalExceptionHandler`), not in controllers.
+- Security setup lives in `security` (`SecurityConfig`, the `UserDetailsService`). It depends on `repository`; controllers and services do not depend on it, except that `UserService` takes the `PasswordEncoder` bean. The filter chain currently permits every request (see the README section "Users and registration").
 
 ## Frontend (`apps/web/src/app`)
 

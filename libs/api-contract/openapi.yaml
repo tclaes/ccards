@@ -12,6 +12,7 @@ servers:
 tags:
   - name: Health
   - name: Cards
+  - name: Auth
 paths:
   /api/health:
     get:
@@ -295,6 +296,38 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Register a new user
+      description: |
+        Creates an account with role `USER` and status `PENDING_VERIFICATION`.
+        The e-mail is trimmed and stored in lower case. The password is stored
+        as a one-way hash and is never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: The user was created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: A user with this e-mail already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   responses:
     BadRequest:
@@ -375,6 +408,33 @@ components:
         message:
           type: string
           example: must not be blank
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          description: Must be a valid e-mail address; surrounding spaces are ignored and letter case does not matter
+          example: tom@example.com
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 72
+          description: At least 12 characters and at most 72 bytes, with at least one letter and one digit
+          writeOnly: true
+    UserResponse:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          example: tom@example.com
     BarcodeType:
       type: string
       enum: [CODE_128, EAN_13, EAN_8, UPC_A, QR_CODE]

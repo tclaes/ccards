@@ -4,7 +4,11 @@ spring:
   autoconfigure:
     # Default profile needs no database (also keeps `nx test api` Docker-free).
     # The `local` profile re-enables it; see application-local.yml.
-    exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+    # Without a database there is no user store either, so Boot must not invent
+    # an in-memory user with a generated password (the `local` profile has our own).
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   jpa:
     hibernate:
       # Schema is owned by Flyway migrations (db/migration). Hibernate only

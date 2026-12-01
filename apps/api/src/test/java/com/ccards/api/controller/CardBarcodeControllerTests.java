@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.ccards.api.error.GlobalExceptionHandler;
 import com.ccards.api.repository.LoyaltyCard;
+import com.ccards.api.security.SecurityConfig;
 import com.ccards.api.service.BarcodeNotRenderableException;
 import com.ccards.api.service.BarcodeService;
 import com.ccards.api.service.CardNotFoundException;
@@ -34,7 +35,7 @@ import com.ccards.api.service.ImageFormat;
 
 /** Web layer only: card lookup and rendering are mocked. */
 @WebMvcTest(controllers = CardController.class, properties = "spring.datasource.url=jdbc:unused")
-@Import({ GlobalExceptionHandler.class, CardMapperImpl.class })
+@Import({ GlobalExceptionHandler.class, CardMapperImpl.class, SecurityConfig.class })
 class CardBarcodeControllerTests {
 
 	private static final MediaType SVG = MediaType.valueOf("image/svg+xml");
