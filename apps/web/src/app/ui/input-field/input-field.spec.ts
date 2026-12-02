@@ -14,12 +14,18 @@ import { TextareaField } from '../textarea-field/textarea-field';
       autocomplete="email"
       [field]="f.email"
     />
+    <app-input-field
+      label="Password"
+      type="password"
+      autocomplete="current-password"
+      [field]="f.password"
+    />
     <app-textarea-field label="Note" [field]="f.note" />
   `,
 })
 class Host {
   protected readonly f = form(
-    signal({ name: '', email: '', note: '' }),
+    signal({ name: '', email: '', password: '', note: '' }),
     (path) => {
       required(path.name, { message: 'Name is required' });
       maxLength(path.note, 3, { message: 'Too long' });
@@ -67,6 +73,15 @@ describe('InputField and TextareaField', () => {
     expect(email.getAttribute('type')).toBe('email');
     expect(email.getAttribute('autocomplete')).toBe('email');
     expect(email.getAttribute('spellcheck')).toBe('false');
+  });
+
+  it('can be a password input that hides the text, with an autofill hint and no spell check', async () => {
+    const fixture = await setup();
+    const password = control(fixture.nativeElement as HTMLElement, 'Password');
+
+    expect(password.getAttribute('type')).toBe('password');
+    expect(password.getAttribute('autocomplete')).toBe('current-password');
+    expect(password.getAttribute('spellcheck')).toBe('false');
   });
 
   it('shows the error after blur and ties it to the control', async () => {

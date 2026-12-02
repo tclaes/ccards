@@ -11,8 +11,8 @@ import {
 } from '@angular/router';
 import type { Card } from '@ccards/api-client';
 import { of } from 'rxjs';
-import { errorInterceptor } from '../../../core/http/error.interceptor';
-import { NotificationService } from '../../../core/notification/notification.service';
+import { errorInterceptor } from '@core/http/error.interceptor';
+import { NotificationService } from '@core/notification/notification.service';
 import { CheckoutPage } from './checkout-page';
 
 const CARD = {

@@ -118,3 +118,9 @@
   position: absolute;
   white-space: nowrap;
 }
+
+.logout {
+  font-size: var(--font-size-sm);
+  margin: 0 0 0 auto;
+  padding: var(--space-2) var(--space-4);
+}

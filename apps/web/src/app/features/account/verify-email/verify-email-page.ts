@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '@ccards/api-client';
 import { LoadingIndicator, StateMessage } from '@ui';
 import { firstValueFrom, map } from 'rxjs';
-import { SKIP_ERROR_NOTIFICATION } from '../../../core/http/error.interceptor';
+import { SKIP_ERROR_NOTIFICATION } from '@core/http/error.interceptor';
 import { ResendVerificationForm } from './resend-verification-form';
 import {
   RESEND_STATE,

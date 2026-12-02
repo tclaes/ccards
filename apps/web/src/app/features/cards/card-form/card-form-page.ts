@@ -10,13 +10,13 @@ import {
   SKIP_ERROR_NOTIFICATION,
   describeHttpError,
   isValidationProblem,
-} from '../../../core/http/error.interceptor';
-import { NotificationService } from '../../../core/notification/notification.service';
+} from '@core/http/error.interceptor';
+import { NotificationService } from '@core/notification/notification.service';
+import type { FormProblem } from '@shared/utils/form/form-problem.model';
 import { CardForm } from './card-form';
 import {
   type CardFormValue,
   EMPTY_CARD_FORM,
-  type FormProblem,
   toCardInput,
   toCardPatch,
   toFormValue,

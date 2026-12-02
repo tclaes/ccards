@@ -3,11 +3,12 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Card } from '@ccards/api-client';
-import { errorInterceptor } from '../../../core/http/error.interceptor';
-import { NotificationService } from '../../../core/notification/notification.service';
+import { AuthStore } from '@core/auth/auth.store';
+import { errorInterceptor } from '@core/http/error.interceptor';
+import { NotificationService } from '@core/notification/notification.service';
 import { CardsPage } from './cards-page';
 
 function card(name: string, store: string, color?: string): Card {
@@ -181,7 +182,7 @@ describe('CardsPage', () => {
     expect(el.querySelector('.grid')).toBeNull();
     expect(TestBed.inject(NotificationService).notifications()).toEqual([]);
 
-    el.querySelector('button')?.click();
+    el.querySelector<HTMLButtonElement>('app-state-message button')?.click();
     await settle();
     expect(el.querySelector('app-loading-indicator')?.textContent).toContain(
       'Loading',
@@ -245,7 +246,7 @@ describe('CardsPage', () => {
     expect(el.querySelector('[role="alert"]')).not.toBeNull();
     expect(el.querySelector('.grid')).toBeNull();
 
-    el.querySelector('button')?.click();
+    el.querySelector<HTMLButtonElement>('app-state-message button')?.click();
     await settle();
     expect(el.querySelector('app-loading-indicator')?.textContent).toContain(
       'Loading',
@@ -397,7 +398,7 @@ describe('CardsPage', () => {
     pendingRequest().flush(...serverError);
     await settle();
 
-    el.querySelector('button')?.click();
+    el.querySelector<HTMLButtonElement>('app-state-message button')?.click();
     await settle();
     await showCards(favorite('Aldi'));
 
@@ -463,10 +464,40 @@ describe('CardsPage', () => {
     await settle();
     expect(announcement()).toBe('');
 
-    el.querySelector('button')?.click();
+    el.querySelector<HTMLButtonElement>('app-state-message button')?.click();
     await settle();
     await showCards(card('Aldi', 'Aldi'));
 
     expect(announcement()).toBe('Sorted by last used, 1 card');
+  });
+
+  describe('log out', () => {
+    function logOut(): void {
+      pendingRequest().flush(page([]));
+      el.querySelector<HTMLButtonElement>('button.logout')!.click();
+    }
+
+    it('logs out and goes to the login page', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      navigate.mockResolvedValue(true);
+      logOut();
+      http
+        .expectOne((r) => r.url.endsWith('/api/auth/logout'))
+        .flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(TestBed.inject(AuthStore).isLoggedIn()).toBe(false);
+      expect(navigate).toHaveBeenCalledWith('/login');
+    });
+
+    it('still goes to the login page when the logout call fails', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      navigate.mockResolvedValue(true);
+      logOut();
+      http
+        .expectOne((r) => r.url.endsWith('/api/auth/logout'))
+        .flush({}, { status: 500, statusText: 'Server Error' });
+
+      expect(navigate).toHaveBeenCalledWith('/login');
+    });
   });
 });
