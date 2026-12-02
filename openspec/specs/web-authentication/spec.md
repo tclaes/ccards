@@ -120,7 +120,7 @@ The cards overview SHALL offer a log-out control. Using it SHALL end the session
 #### Scenario: Logout call fails
 - **WHEN** the logout call fails
 - **THEN** the app is still logged out locally and navigates to `/login`
-- **AND** after a page reload the app is still logged out: the unrevoked refresh cookie is not used to log in again until the person logs in again
+- **AND** when the logged-out marker could be stored, the app is still logged out after a page reload: the unrevoked refresh cookie is not used to log in again until the person logs in again (see the next scenario for when it cannot be stored)
 - **AND** the person is told that the server could not end the session
 
 #### Scenario: Logout call fails and web storage is unavailable
