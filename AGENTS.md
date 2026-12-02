@@ -59,3 +59,11 @@ Rules:
 - Fix the findings that are correct and in scope, then re-run `npx nx affected -t lint test build`. Mention findings you deliberately did not fix, with the reason, in your reply.
 - Order matters: simplifier first, review second, so the review sees the final code.
 - Skip it under the same conditions as the simplifier (no code changed) and say so in your reply.
+
+## Before merging
+
+**Archive the OpenSpec change before the pull request is merged**, with the `openspec-archive-change` skill (`/opsx:archive`), and commit the result to the same pull request. Do not merge first and archive in a follow-up pull request.
+
+- Archive once the review fixes are in and CI is green, so the archived change matches what is merged. The archive moves the change to `openspec/changes/archive/` and syncs its delta specs into `openspec/specs/`.
+- Re-run `npx nx affected -t lint test build` if the archive touched anything besides `openspec/`.
+- Skip it only for a pull request that has no OpenSpec change, and say so in your reply.
