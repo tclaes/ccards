@@ -19,6 +19,7 @@ describe('AuthStore', () => {
         provideApi(''),
       ],
     });
+    localStorage.clear();
     store = TestBed.inject(AuthStore);
     http = TestBed.inject(HttpTestingController);
   });
@@ -139,5 +140,63 @@ describe('AuthStore', () => {
 
     expect(done).toBe(true);
     expect(store.isLoggedIn()).toBe(false);
+  });
+
+  it('does not log in from the cookie after a failed logout, until the next login', async () => {
+    store.logout().subscribe();
+    http
+      .expectOne('/api/auth/logout')
+      .flush({}, { status: 500, statusText: 'Server Error' });
+
+    // A reload creates a new store; the marker lives in web storage.
+    await store.restore();
+    http.expectNone('/api/auth/refresh');
+    expect(store.isLoggedIn()).toBe(false);
+
+    store.login({ email: 'tom@example.com', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(tokens('abc'));
+    const restored = store.restore();
+    http.expectOne('/api/auth/refresh').flush(tokens('def'));
+    await restored;
+    expect(store.accessToken()).toBe('def');
+  });
+
+  it('does not let a refresh that was on its way during logout restore the session', () => {
+    store.login({ email: 'tom@example.com', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(tokens('abc'));
+
+    let late: string | undefined;
+    let failed = false;
+    store.refresh().subscribe({
+      next: (token) => (late = token),
+      error: () => (failed = true),
+    });
+    const refresh = http.expectOne('/api/auth/refresh');
+    store.logout().subscribe();
+    http.expectOne('/api/auth/logout').flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    refresh.flush(tokens('late'));
+
+    expect(late).toBeUndefined();
+    expect(failed).toBe(true);
+    expect(store.isLoggedIn()).toBe(false);
+  });
+
+  it('starts a new refresh after logout instead of reusing an older one', () => {
+    store.refresh().subscribe({ error: () => undefined });
+    const old = http.expectOne('/api/auth/refresh');
+    store.logout().subscribe();
+    http.expectOne('/api/auth/logout').flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+
+    store.refresh().subscribe();
+    http.expectOne('/api/auth/refresh').flush(tokens('fresh'));
+    old.flush({}, unauthorized);
+
+    expect(store.accessToken()).toBe('fresh');
   });
 });

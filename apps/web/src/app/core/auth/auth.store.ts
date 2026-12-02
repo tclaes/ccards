@@ -5,18 +5,44 @@ import type { LoginRequest } from '@ccards/api-client';
 import {
   Observable,
   catchError,
+  defer,
   finalize,
   firstValueFrom,
   map,
+  mergeMap,
   of,
   shareReplay,
   tap,
+  throwError,
 } from 'rxjs';
 import { SKIP_ERROR_NOTIFICATION } from '../http/error.interceptor';
 
 /** The callers of these calls show their own failures. */
 function ownErrors() {
   return { context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true) };
+}
+
+/**
+ * Set when a logout could not reach the API: the HttpOnly refresh cookie is then still valid and
+ * this browser must not log in from it again. Cleared by the next login. (Not a secret.)
+ */
+const LOGGED_OUT_KEY = 'ccards.logged-out';
+
+function setLoggedOutMarker(value: boolean) {
+  try {
+    if (value) localStorage.setItem(LOGGED_OUT_KEY, '1');
+    else localStorage.removeItem(LOGGED_OUT_KEY);
+  } catch {
+    // Storage is blocked: the marker is best effort.
+  }
+}
+
+function hasLoggedOutMarker() {
+  try {
+    return localStorage.getItem(LOGGED_OUT_KEY) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -28,6 +54,8 @@ export class AuthStore {
   readonly #api = inject(AuthService);
   readonly #token = signal<string | undefined>(undefined);
   #pendingRefresh?: Observable<string>;
+  /** Raised by every logout, so a refresh that started before it can tell it is out of date. */
+  #session = 0;
 
   readonly accessToken = this.#token.asReadonly();
   readonly isLoggedIn = computed(() => this.#token() !== undefined);
@@ -35,7 +63,10 @@ export class AuthStore {
   /** Errors (for example a 401 for wrong credentials) go to the caller. */
   login(credentials: LoginRequest): Observable<void> {
     return this.#api.login(credentials, 'body', false, ownErrors()).pipe(
-      tap((response) => this.#token.set(response.accessToken)),
+      tap((response) => {
+        setLoggedOutMarker(false);
+        this.#token.set(response.accessToken);
+      }),
       map(() => undefined),
     );
   }
@@ -45,22 +76,40 @@ export class AuthStore {
    * that arrive while one is on its way share it. A failure ends the session.
    */
   refresh(): Observable<string> {
-    this.#pendingRefresh ??= this.#api
+    if (this.#pendingRefresh) return this.#pendingRefresh;
+    // A logout ends the session: a refresh from before it must neither set nor hand out a token.
+    const session = this.#session;
+    const isCurrent = () => session === this.#session;
+    const refresh: Observable<string> = this.#api
       .refreshToken(undefined, 'body', false, ownErrors())
       .pipe(
         map((response) => response.accessToken),
+        mergeMap((token) =>
+          isCurrent()
+            ? of(token)
+            : throwError(
+                () => new Error('The session ended during the refresh'),
+              ),
+        ),
         tap({
           next: (token) => this.#token.set(token),
-          error: () => this.#token.set(undefined),
+          error: () => {
+            if (isCurrent()) this.#token.set(undefined);
+          },
         }),
-        finalize(() => (this.#pendingRefresh = undefined)),
+        finalize(() => {
+          if (this.#pendingRefresh === refresh)
+            this.#pendingRefresh = undefined;
+        }),
         shareReplay({ bufferSize: 1, refCount: false }),
       );
-    return this.#pendingRefresh;
+    this.#pendingRefresh = refresh;
+    return refresh;
   }
 
   /** Logs in again from the cookie, if there is a valid one; otherwise the app starts logged out. */
   async restore(): Promise<void> {
+    if (hasLoggedOutMarker()) return;
     await firstValueFrom(
       this.refresh().pipe(
         // No cookie, or one that no longer works, simply means nobody is logged in.
@@ -69,12 +118,23 @@ export class AuthStore {
     );
   }
 
-  /** Ends the session here even when the API cannot be reached, so nobody is stuck logged in. */
+  /**
+   * Ends the session here even when the API cannot be reached, so nobody is stuck logged in.
+   * A failed call leaves the refresh cookie valid; the marker keeps `restore()` from using it.
+   */
   logout(): Observable<void> {
-    return this.#api.logout(undefined, 'body', false, ownErrors()).pipe(
-      catchError(() => of(undefined)),
-      tap(() => this.#token.set(undefined)),
-      map(() => undefined),
-    );
+    return defer(() => {
+      this.#session++;
+      this.#pendingRefresh = undefined;
+      return this.#api.logout(undefined, 'body', false, ownErrors()).pipe(
+        tap(() => setLoggedOutMarker(false)),
+        catchError(() => {
+          setLoggedOutMarker(true);
+          return of(undefined);
+        }),
+        tap(() => this.#token.set(undefined)),
+        map(() => undefined),
+      );
+    });
   }
 }
