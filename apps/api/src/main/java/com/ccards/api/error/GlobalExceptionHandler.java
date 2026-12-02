@@ -10,7 +10,11 @@ import java.util.stream.Stream;
 import com.ccards.api.service.BarcodeNotRenderableException;
 import com.ccards.api.service.CardNotFoundException;
 import com.ccards.api.service.EmailAlreadyRegisteredException;
+import com.ccards.api.controller.RefreshCookie;
+import com.ccards.api.service.InvalidCredentialsException;
+import com.ccards.api.service.InvalidRefreshTokenException;
 import com.ccards.api.service.InvalidVerificationTokenException;
+import org.springframework.security.core.AuthenticationException;
 import com.ccards.api.service.InvalidPatchException;
 import com.ccards.api.service.UnsupportedFormatException;
 import com.ccards.api.service.UnsupportedSortException;
@@ -121,6 +125,32 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"This verification link is invalid or has expired.");
 		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+	}
+
+	@ExceptionHandler(InvalidCredentialsException.class)
+	protected ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex, WebRequest request) {
+		// Same answer for an unknown e-mail, a wrong password and an unverified account.
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+				"Invalid e-mail or password.");
+		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+	}
+
+	@ExceptionHandler(InvalidRefreshTokenException.class)
+	protected ResponseEntity<Object> handleInvalidRefreshToken(InvalidRefreshTokenException ex, WebRequest request) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+				"Your session has ended. Log in again.");
+		HttpHeaders headers = new HttpHeaders();
+		// The cookie is useless now; drop it so the client stops sending it.
+		headers.add(HttpHeaders.SET_COOKIE, RefreshCookie.clear().toString());
+		return handleExceptionInternal(ex, problem, headers, HttpStatus.UNAUTHORIZED, request);
+	}
+
+	/** Reached from the security filter chain through {@code ProblemAuthenticationEntryPoint}. */
+	@ExceptionHandler(AuthenticationException.class)
+	protected ResponseEntity<Object> handleAuthentication(AuthenticationException ex, WebRequest request) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+				"A valid access token is required.");
+		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
 	}
 
 	@ExceptionHandler(UnsupportedFormatException.class)

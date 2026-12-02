@@ -84,7 +84,8 @@ class BarcodeServiceTests {
 		assertThatThrownBy(() -> service.render(card, ImageFormat.PNG))
 			.isInstanceOf(BarcodeNotRenderableException.class)
 			.hasMessageContaining(card.getId().toString())
-			.hasMessageNotContaining("caf");
+			// "café", not "caf": the random id in the message is hex and may contain "caf" by chance.
+			.hasMessageNotContaining("café");
 	}
 
 	@Test

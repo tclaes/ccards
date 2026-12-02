@@ -59,3 +59,11 @@ ccards:
   web-base-url: http://localhost:4200
   mail:
     from: no-reply@ccards.local
+  jwt:
+    # The `iss` claim of access tokens. Optional: ccards.jwt.public-key and
+    # ccards.jwt.private-key (PEM locations, e.g. file:/run/secrets/jwt.pub);
+    # without them a key pair is generated at startup.
+    issuer: ccards
+  auth:
+    # Refresh-token cookie only over HTTPS; application-local.yml turns it off.
+    cookie-secure: true

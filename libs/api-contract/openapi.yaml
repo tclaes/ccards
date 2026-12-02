@@ -378,8 +378,109 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Log in with e-mail and password
+      description: |
+        For an active account with the right password, returns a short-lived access
+        token and sets the refresh token as an `HttpOnly` cookie (`ccards_refresh`,
+        `SameSite=Strict`, `Path=/api/auth`, 7 days). Every failure gives the same 401.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TokensIssued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshToken
+      summary: Exchange the refresh-token cookie for new tokens
+      description: |
+        Each refresh token works once and is replaced by a new one. Presenting a token
+        that was already exchanged ends the whole login session.
+      parameters:
+        - $ref: '#/components/parameters/RefreshCookie'
+      responses:
+        '200':
+          $ref: '#/components/responses/TokensIssued'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: End the login session of the refresh-token cookie
+      parameters:
+        - $ref: '#/components/parameters/RefreshCookie'
+      responses:
+        '204':
+          description: Logged out; the cookie is cleared
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: The logged-in user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The user the access token belongs to
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    RefreshCookie:
+      name: ccards_refresh
+      in: cookie
+      required: false
+      description: The refresh token set by login or refresh.
+      schema:
+        type: string
   responses:
+    TokensIssued:
+      description: A new access token; the refresh token is set as a cookie
+      headers:
+        Set-Cookie:
+          description: The refresh token (`ccards_refresh`, `HttpOnly`)
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AccessTokenResponse'
+    Unauthorized:
+      description: Not authenticated, or the credentials or token are invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     BadRequest:
       description: The request is invalid; `errors` lists every violated field
       content:
@@ -493,6 +594,32 @@ components:
             A valid e-mail address of at most 254 characters. Surrounding spaces are
             ignored and letter case does not matter.
           example: tom@example.com
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          description: Surrounding spaces are ignored and letter case does not matter.
+          example: tom@example.com
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    AccessTokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+          description: 'A signed JWT; send it as `Authorization: Bearer <token>`.'
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          description: Seconds until the access token expires.
+          example: 900
     UserResponse:
       type: object
       required: [id, email]

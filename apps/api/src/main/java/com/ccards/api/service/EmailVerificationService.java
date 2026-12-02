@@ -56,8 +56,8 @@ public class EmailVerificationService {
 	@Transactional
 	public void issueToken(User user) {
 		tokens.deleteByUser(user);
-		String token = VerificationTokens.newToken();
-		tokens.save(new EmailVerificationToken(user, VerificationTokens.hash(token),
+		String token = SecureTokens.newToken();
+		tokens.save(new EmailVerificationToken(user, SecureTokens.hash(token),
 				clock.instant().plus(TOKEN_LIFETIME)));
 		events.publishEvent(new VerificationTokenIssued(user.getEmail(), token));
 	}
@@ -66,7 +66,7 @@ public class EmailVerificationService {
 	@Transactional
 	public void verify(String token) {
 		validate(new TokenInput(token));
-		EmailVerificationToken stored = tokens.findByTokenHash(VerificationTokens.hash(token))
+		EmailVerificationToken stored = tokens.findByTokenHash(SecureTokens.hash(token))
 			.orElseThrow(InvalidVerificationTokenException::new);
 		if (!clock.instant().isBefore(stored.getExpiresAt())) {
 			throw new InvalidVerificationTokenException();

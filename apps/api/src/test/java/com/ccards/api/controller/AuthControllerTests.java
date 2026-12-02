@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -14,23 +16,32 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import com.ccards.api.error.GlobalExceptionHandler;
 import com.ccards.api.repository.User;
 import com.ccards.api.repository.UserRole;
 import com.ccards.api.repository.UserStatus;
 import com.ccards.api.security.SecurityConfig;
+import com.ccards.api.service.AuthenticationService;
+import com.ccards.api.service.InvalidCredentialsException;
+import com.ccards.api.service.InvalidRefreshTokenException;
+import com.ccards.api.service.IssuedTokens;
 import com.ccards.api.service.EmailAlreadyRegisteredException;
 import com.ccards.api.service.EmailVerificationService;
 import com.ccards.api.service.InvalidVerificationTokenException;
 import com.ccards.api.service.UserService;
 
-@WebMvcTest(controllers = AuthController.class, properties = "spring.datasource.url=jdbc:unused")
+import jakarta.servlet.http.Cookie;
+
+@WebMvcTest(controllers = AuthController.class,
+		properties = { "spring.datasource.url=jdbc:unused", "ccards.auth.cookie-secure=true" })
 @Import({ GlobalExceptionHandler.class, UserMapperImpl.class, SecurityConfig.class })
 class AuthControllerTests {
 
@@ -44,6 +55,12 @@ class AuthControllerTests {
 
 	@MockitoBean
 	private EmailVerificationService verification;
+
+	@MockitoBean
+	private AuthenticationService authentication;
+
+	private static final IssuedTokens TOKENS = new IssuedTokens("the-access-token", Duration.ofMinutes(15),
+			"the-refresh-token", Duration.ofDays(7));
 
 	private MockMvcRequestBuilder register(String body) {
 		return post("/api/auth/register", body);
@@ -132,6 +149,105 @@ class AuthControllerTests {
 			.hasStatus(400)
 			.bodyJson()
 			.extractingPath("$.errors[*].field").asArray().containsExactly("email");
+	}
+
+	private static final String LOGIN = """
+			{"email":"tom@example.com","password":"correct horse 42"}""";
+
+	private static String cookieOf(MvcTestResult result) {
+		return result.getResponse().getHeader(HttpHeaders.SET_COOKIE);
+	}
+
+	@Test
+	void loginReturnsTheAccessTokenAndSetsTheRefreshCookie() {
+		given(authentication.login("tom@example.com", "correct horse 42")).willReturn(TOKENS);
+
+		MvcTestResult result = post("/api/auth/login", LOGIN).exchange();
+
+		assertThat(result).hasStatus(200).bodyJson().convertTo(Map.class).satisfies(body -> assertThat(body)
+			.containsOnlyKeys("accessToken", "tokenType", "expiresIn")
+			.containsEntry("accessToken", "the-access-token")
+			.containsEntry("tokenType", "Bearer")
+			.containsEntry("expiresIn", 900));
+		assertThat(cookieOf(result)).startsWith("ccards_refresh=the-refresh-token;")
+			.contains("Path=/api/auth", "Max-Age=604800", "Secure", "HttpOnly", "SameSite=Strict");
+	}
+
+	@Test
+	void failedLoginIs401WithoutACookie() {
+		given(authentication.login(any(), any())).willThrow(new InvalidCredentialsException());
+
+		MvcTestResult result = post("/api/auth/login", LOGIN).exchange();
+
+		assertThat(result).hasStatus(401).hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.bodyJson().extractingPath("$.detail").isEqualTo("Invalid e-mail or password.");
+		assertThat(cookieOf(result)).isNull();
+	}
+
+	@Test
+	void loginWithoutFieldsNamesBoth() {
+		assertThat(post("/api/auth/login", "{}"))
+			.hasStatus(400)
+			.bodyJson()
+			.extractingPath("$.errors[*].field").asArray().contains("email", "password");
+	}
+
+	@Test
+	void refreshExchangesTheCookie() {
+		given(authentication.refresh("old-refresh-token")).willReturn(TOKENS);
+
+		MvcTestResult result = mvc.post().uri("/api/auth/refresh")
+			.cookie(new Cookie(RefreshCookie.NAME, "old-refresh-token")).exchange();
+
+		assertThat(result).hasStatus(200);
+		assertThat(cookieOf(result)).startsWith("ccards_refresh=the-refresh-token;");
+	}
+
+	@Test
+	void invalidRefreshIs401AndClearsTheCookie() {
+		given(authentication.refresh(any())).willThrow(new InvalidRefreshTokenException());
+
+		MvcTestResult result = mvc.post().uri("/api/auth/refresh").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(cookieOf(result)).startsWith("ccards_refresh=;").contains("Max-Age=0", "Path=/api/auth");
+	}
+
+	@Test
+	void logoutIs204AndClearsTheCookie() {
+		MvcTestResult result = mvc.post().uri("/api/auth/logout").cookie(new Cookie(RefreshCookie.NAME, "rt")).exchange();
+
+		assertThat(result).hasStatus(204);
+		assertThat(cookieOf(result)).contains("Max-Age=0");
+		verify(authentication).logout("rt");
+	}
+
+	@Test
+	void meReturnsTheTokensUser() {
+		User user = new User("tom@example.com", "h", UserStatus.ACTIVE, Set.of(UserRole.USER));
+		ReflectionTestUtils.setField(user, "id", ID);
+		given(authentication.currentUser(ID)).willReturn(user);
+
+		assertThat(mvc.get().uri("/api/auth/me").with(jwt().jwt(token -> token.subject(ID.toString()))))
+			.hasStatus(200)
+			.bodyJson().convertTo(Map.class)
+			.satisfies(body -> assertThat(body).containsOnlyKeys("id", "email").containsEntry("email", "tom@example.com"));
+	}
+
+	@Test
+	void meWithoutTokenIs401ProblemWithBearerChallenge() {
+		MvcTestResult result = mvc.get().uri("/api/auth/me").exchange();
+
+		assertThat(result).hasStatus(401).hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.bodyJson().extractingPath("$.instance").isEqualTo("/api/auth/me");
+		assertThat(result.getResponse().getHeader(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer");
+	}
+
+	@Test
+	void meWithAGarbageTokenIs401() {
+		assertThat(mvc.get().uri("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-jwt"))
+			.hasStatus(401)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 	}
 
 }
