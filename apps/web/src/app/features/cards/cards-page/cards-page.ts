@@ -9,11 +9,12 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { CardsService } from '@ccards/api-client';
 import type { Card, CardPage } from '@ccards/api-client';
 import { firstValueFrom } from 'rxjs';
-import { SKIP_ERROR_NOTIFICATION } from '../../../core/http/error.interceptor';
+import { AuthStore } from '@core/auth/auth.store';
+import { SKIP_ERROR_NOTIFICATION } from '@core/http/error.interceptor';
 import { LoadingIndicator, StateMessage } from '@ui';
 import { CardSortPreference } from '../card-sort/card-sort-preference';
 import { CardSortSelect } from '../card-sort/card-sort-select';
@@ -39,6 +40,9 @@ const PAGE_SIZE = 100;
     <header class="brand">
       <img src="favicon.svg" alt="" width="32" height="32" />
       <span class="brand-name">ccards</span>
+      <button type="button" class="logout outline" (click)="logOut()">
+        Log out
+      </button>
     </header>
     <div class="title-row">
       <h1>My cards</h1>
@@ -116,6 +120,8 @@ const PAGE_SIZE = 100;
 export class CardsPage {
   private readonly api = inject(CardsService);
   private readonly document = inject(DOCUMENT);
+  readonly #auth = inject(AuthStore);
+  readonly #router = inject(Router);
   protected readonly preference = inject(CardSortPreference);
 
   /** Raised after a change on the server, to fetch the list again. */
@@ -191,6 +197,12 @@ export class CardsPage {
       this.restoreStarFocus();
       this.announceSort();
     });
+  }
+
+  protected logOut(): void {
+    this.#auth
+      .logout()
+      .subscribe(() => void this.#router.navigateByUrl('/login'));
   }
 
   protected chooseSort(sort: CardSort): void {

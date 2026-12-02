@@ -31,7 +31,7 @@ Both sides generate their types from `libs/api-contract/openapi.yaml`. Change th
 ```text
 ui/         Dumb, reusable components (the UI library)
 shared/     Framework-level helpers with no components, reusable across forms and features (`shared/utils/form`)
-core/       App-wide singletons and smart components: services, interceptors, shells
+core/       App-wide singletons and smart components: services, interceptors, shells (import with `@core/*`)
 features/   One folder per feature: smart container + its feature-specific dumb parts
 ```
 
@@ -78,6 +78,7 @@ When unsure, ask: "could I use this component on another screen with different d
 - State lives in services as signals; components read them.
 - HTTP errors are handled centrally by the interceptor; a caller only handles an error itself when it opts out (`SKIP_ERROR_NOTIFICATION`).
 - Types for API data come from `@ccards/api-client`, never hand-written copies.
+- The login session lives in `core/auth`: `AuthStore` holds the access token in memory (never in web storage), `authInterceptor` sends it on `/api/` calls and renews it once on a 401, and `authGuard` / `guestGuard` protect the routes. A page that handles the failure of its own call (a wrong password, a taken e-mail) opts out of the error notification like any other caller.
 
 ## Making changes
 

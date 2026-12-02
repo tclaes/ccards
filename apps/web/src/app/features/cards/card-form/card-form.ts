@@ -9,12 +9,12 @@ import {
 import { RouterLink } from '@angular/router';
 import { requiredText } from '@shared/utils/form/required-text';
 import { InputField, SelectField, TextareaField } from '@ui';
+import type { FormProblem } from '@shared/utils/form/form-problem.model';
 import { cardNumberError } from './card-number';
 import {
   BARCODE_TYPE_OPTIONS,
   type CardFormValue,
   EMPTY_CARD_FORM,
-  type FormProblem,
 } from './card-form.model';
 
 function formField(name: string | undefined): keyof CardFormValue | undefined {

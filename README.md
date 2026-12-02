@@ -199,6 +199,16 @@ curl -i -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh
 curl -i -b cookies.txt -X POST localhost:8080/api/auth/logout
 ```
 
+### Login in the web app
+
+The web app (`apps/web`) uses the endpoints above through `core/auth`; there is no API change.
+
+- **Pages:** `/login` and `/register` (`features/account`). Registration ends with a "check your inbox" message; the link in the mail opens `/verify-email`. A refused login shows one message (wrong password and unverified account look the same to the API) with a link to request a new verification mail.
+- **Session:** `AuthStore` keeps the access token in a signal, in memory only: nothing goes to web storage, and a reload loses it. On start the app initializer calls `POST /api/auth/refresh`, which the browser answers with the `ccards_refresh` cookie, so a reload keeps you logged in. A 401 there only means "logged out".
+- **Interceptor:** `authInterceptor` adds `Authorization: Bearer ...` to relative `/api/` calls except those under `/api/auth/`. On a 401 it refreshes once and repeats the call; calls that fail together share one refresh, because a refresh token works once. If the refresh fails the session ends and the app goes to `/login?returnUrl=...`. It comes after `errorInterceptor`, so a call that succeeds after a renewal shows no error.
+- **Guards:** the routes under `/cards` need a login (`authGuard`); `/login` and `/register` send a logged-in person to `/cards` (`guestGuard`). `/verify-email` is open. The API does not require a token for the card endpoints yet (CC-19), so these guards only shape the UI.
+- **Local development:** the cookie is `Secure` unless `ccards.auth.cookie-secure` is false, which the `local` profile sets, so run the API with that profile; `nx serve web` proxies `/api` to it.
+
 ## Card write API
 
 `POST /api/cards`, `PATCH /api/cards/{id}` and `DELETE /api/cards/{id}` (contract: `libs/api-contract/openapi.yaml`, code: `CardController` -> `CardService`).

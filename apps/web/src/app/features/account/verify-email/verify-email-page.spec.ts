@@ -10,8 +10,8 @@ import {
   provideRouter,
 } from '@angular/router';
 import { of } from 'rxjs';
-import { errorInterceptor } from '../../../core/http/error.interceptor';
-import { NotificationService } from '../../../core/notification/notification.service';
+import { errorInterceptor } from '@core/http/error.interceptor';
+import { NotificationService } from '@core/notification/notification.service';
 import { VerifyEmailPage } from './verify-email-page';
 
 describe('VerifyEmailPage', () => {
