@@ -16,6 +16,7 @@ import {
   throwError,
 } from 'rxjs';
 import { SKIP_ERROR_NOTIFICATION } from '../http/error.interceptor';
+import { NotificationService } from '../notification/notification.service';
 
 /** The callers of these calls show their own failures. */
 function ownErrors() {
@@ -28,20 +29,23 @@ function ownErrors() {
  */
 const LOGGED_OUT_KEY = 'ccards.logged-out';
 
-function setLoggedOutMarker(value: boolean) {
+/** Returns whether the marker could be stored. */
+function setLoggedOutMarker(value: boolean): boolean {
   try {
     if (value) localStorage.setItem(LOGGED_OUT_KEY, '1');
     else localStorage.removeItem(LOGGED_OUT_KEY);
+    return true;
   } catch {
-    // Storage is blocked: the marker is best effort.
+    return false;
   }
 }
 
-function hasLoggedOutMarker() {
+/** Storage that cannot be read counts as marked: logging in again by hand is the safe default. */
+function hasLoggedOutMarker(): boolean {
   try {
     return localStorage.getItem(LOGGED_OUT_KEY) !== null;
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -52,6 +56,7 @@ function hasLoggedOutMarker() {
 @Service()
 export class AuthStore {
   readonly #api = inject(AuthService);
+  readonly #notifications = inject(NotificationService);
   readonly #token = signal<string | undefined>(undefined);
   #pendingRefresh?: Observable<string>;
   /** Raised by every logout, so a refresh that started before it can tell it is out of date. */
@@ -129,7 +134,12 @@ export class AuthStore {
       return this.#api.logout(undefined, 'body', false, ownErrors()).pipe(
         tap(() => setLoggedOutMarker(false)),
         catchError(() => {
-          setLoggedOutMarker(true);
+          const marked = setLoggedOutMarker(true);
+          this.#notifications.error(
+            marked
+              ? 'You are logged out here, but the server could not end your session. Log in and out again once you are online.'
+              : 'You are logged out here, but the server could not end your session and this browser cannot remember that. Do not leave this device unattended.',
+          );
           return of(undefined);
         }),
         tap(() => this.#token.set(undefined)),

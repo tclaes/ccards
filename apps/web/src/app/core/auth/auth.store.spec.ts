@@ -5,6 +5,7 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideApi } from '@ccards/api-client';
+import { NotificationService } from '../notification/notification.service';
 import { AuthStore } from './auth.store';
 
 describe('AuthStore', () => {
@@ -23,6 +24,8 @@ describe('AuthStore', () => {
     store = TestBed.inject(AuthStore);
     http = TestBed.inject(HttpTestingController);
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   const tokens = (accessToken: string) => ({
     accessToken,
@@ -198,5 +201,40 @@ describe('AuthStore', () => {
     old.flush({}, unauthorized);
 
     expect(store.accessToken()).toBe('fresh');
+  });
+
+  it('tells the person when the server could not end the session', () => {
+    const notifications = TestBed.inject(NotificationService);
+    store.logout().subscribe();
+    http
+      .expectOne('/api/auth/logout')
+      .flush({}, { status: 500, statusText: 'Server Error' });
+
+    expect(notifications.notifications()).toHaveLength(1);
+  });
+
+  it('does not log in from the cookie when web storage cannot be read', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await store.restore();
+
+    http.expectNone('/api/auth/refresh');
+    expect(store.isLoggedIn()).toBe(false);
+  });
+
+  it('still logs out locally and warns when web storage cannot be written', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    store.logout().subscribe();
+    http
+      .expectOne('/api/auth/logout')
+      .flush({}, { status: 500, statusText: 'Server Error' });
+
+    expect(store.isLoggedIn()).toBe(false);
+    expect(
+      TestBed.inject(NotificationService).notifications()[0].message,
+    ).toContain('cannot remember');
   });
 });
