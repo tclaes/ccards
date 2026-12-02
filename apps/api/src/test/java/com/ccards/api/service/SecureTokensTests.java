@@ -4,31 +4,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-class VerificationTokensTests {
+class SecureTokensTests {
 
 	@Test
 	void tokenIs43UrlSafeCharacters() {
-		assertThat(VerificationTokens.newToken()).hasSize(43).matches("[A-Za-z0-9_-]+");
+		assertThat(SecureTokens.newToken()).hasSize(43).matches("[A-Za-z0-9_-]+");
 	}
 
 	@Test
 	void tokensDiffer() {
-		assertThat(VerificationTokens.newToken()).isNotEqualTo(VerificationTokens.newToken());
+		assertThat(SecureTokens.newToken()).isNotEqualTo(SecureTokens.newToken());
 	}
 
 	@Test
 	void hashIs64HexCharactersAndNotTheToken() {
-		String token = VerificationTokens.newToken();
+		String token = SecureTokens.newToken();
 
-		String hash = VerificationTokens.hash(token);
+		String hash = SecureTokens.hash(token);
 
 		assertThat(hash).hasSize(64).matches("[0-9a-f]+").isNotEqualTo(token);
-		assertThat(VerificationTokens.hash(token)).isEqualTo(hash);
+		assertThat(SecureTokens.hash(token)).isEqualTo(hash);
 	}
 
 	@Test
 	void hashMatchesTheSha256OfAKnownValue() {
-		assertThat(VerificationTokens.hash("abc"))
+		assertThat(SecureTokens.hash("abc"))
 			.isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 	}
 

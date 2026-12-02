@@ -87,7 +87,7 @@ class EmailVerificationServiceTests {
 
 		assertThat(stored).hasSize(1);
 		EmailVerificationToken saved = stored.values().iterator().next();
-		assertThat(saved.getTokenHash()).isEqualTo(VerificationTokens.hash(token)).isNotEqualTo(token);
+		assertThat(saved.getTokenHash()).isEqualTo(SecureTokens.hash(token)).isNotEqualTo(token);
 		assertThat(saved.getExpiresAt()).isEqualTo(ISSUED_AT.plus(Duration.ofHours(24)));
 		assertThat(saved.getUser()).isSameAs(tom);
 	}

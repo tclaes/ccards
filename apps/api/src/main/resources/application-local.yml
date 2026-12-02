@@ -11,3 +11,9 @@ spring:
   mail:
     host: localhost
     port: ${MAILPIT_SMTP_PORT:1025}
+
+ccards:
+  auth:
+    # Safari drops Secure cookies on http://localhost, so the refresh cookie
+    # must be sent without it during local development.
+    cookie-secure: false

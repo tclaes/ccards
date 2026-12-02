@@ -22,7 +22,7 @@ Both sides generate their types from `libs/api-contract/openapi.yaml`. Change th
 - Services return entities; the controller maps them to the generated DTOs with MapStruct (`CardMapper`), so entities and generated HTTP types never mix.
 - The database schema is owned by Flyway migrations; Hibernate only validates.
 - Failures are mapped to problem details in one place (`GlobalExceptionHandler`), not in controllers.
-- Security setup lives in `security` (`SecurityConfig`, the `UserDetailsService`). It depends on `repository`; controllers and services do not depend on it, except that `UserService` takes the `PasswordEncoder` bean. The filter chain currently permits every request (see the README section "Users and registration").
+- Security setup lives in `security` (`SecurityConfig` with the filter chain, `JwtKeyConfig` with the JWT keys, encoder and decoder, `AuthenticationManagerConfig`, the `UserDetailsService`, the 401 entry point). It depends on `repository`, and reads the roles claim name from `AccessTokenIssuer`. Controllers and services do not depend on it; they use Spring Security's own types (`PasswordEncoder`, `AuthenticationManager`, `JwtEncoder`) as beans. Only `/api/auth/me` needs an access token so far (see the README section "Login and tokens").
 - Outgoing e-mail lives in `mail` (`VerificationMailer`). It listens for events that services publish (`VerificationTokenIssued`) and sends after the transaction commits; services never call it directly. Mail bodies are Thymeleaf templates in `src/main/resources/templates/mail`.
 - Code that depends on the current time takes the `Clock` bean instead of calling `Instant.now()`, so tests can fix the time.
 

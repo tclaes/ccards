@@ -8,15 +8,15 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 /**
- * Creates verification tokens and the hash that is stored for them. A token carries 256 random bits,
- * so a fast unsalted SHA-256 is enough: there is nothing to brute-force, and the hash must be
- * searchable, which a salted password hash like BCrypt is not.
+ * Creates one-time secrets (verification and refresh tokens) and the hash that is stored for them. A token
+ * carries 256 random bits, so a fast unsalted SHA-256 is enough: there is nothing to brute-force, and the
+ * hash must be searchable, which a salted password hash like BCrypt is not.
  */
-final class VerificationTokens {
+final class SecureTokens {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
-	private VerificationTokens() {
+	private SecureTokens() {
 	}
 
 	/** 32 random bytes as Base64url without padding: 43 characters, safe in a URL. */

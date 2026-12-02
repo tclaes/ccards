@@ -145,7 +145,7 @@ The migration tests (`FlywayMigrationTests`) start a throwaway PostgreSQL with T
 - **E-mail is unique whatever its letter case:** it is stored trimmed and in lower case, and a unique index on `lower(email)` guarantees it for every writer.
 - **`POST /api/auth/register`** (`AuthController` -> `UserService`) takes `email` and `password` and answers `201` with only `id` and `email`. A new user is `PENDING_VERIFICATION` with role `USER` and gets a verification e-mail (see below). An e-mail that is already registered gives `409`. Registration reveals that an address is taken; CC-22 is where that is handled.
 - **Password rules** (`@ValidPassword`): at least 12 characters, at most 72 **bytes** (BCrypt ignores everything after 72 bytes), with at least one letter and one digit. The password is hashed with BCrypt through the `PasswordEncoder` bean in `SecurityConfig` and never returned or logged.
-- **Spring Security is on the classpath but allows every request.** `SecurityConfig` permits all requests, so the card API, Swagger UI and `/api/health` behave as before. Login with tokens (CC-18) and per-user cards (CC-19) replace that with real rules. `UserAccountDetailsService` (the `UserDetailsService`, in `com.ccards.api.security`) loads a user by e-mail for them; only `ACTIVE` users are enabled.
+- **Spring Security checks access tokens, but almost everything is still open.** Only `GET /api/auth/me` needs a token (see "Login and tokens" below); the card API, Swagger UI and `/api/health` answer without one until per-user cards (CC-19). `UserAccountDetailsService` (the `UserDetailsService`, in `com.ccards.api.security`) loads a user by e-mail for the login; only `ACTIVE` users are enabled.
 - **Needs a database,** like the card beans: without `spring.datasource.url` there is no `/api/auth/register`, and the default profile excludes Boot's generated in-memory user.
 - `UserRepositoryTests` and `AuthApiTests` use Testcontainers and are skipped without Docker.
 
@@ -171,6 +171,32 @@ A new account becomes `ACTIVE` (and so can log in once CC-18 lands) only after i
 curl -i -X POST localhost:8080/api/auth/verify-email -H 'Content-Type: application/json' -d '{"token":"<token>"}'
 curl -i -X POST localhost:8080/api/auth/resend-verification -H 'Content-Type: application/json' \
   -d '{"email":"tom@example.com"}'
+```
+
+### Login and tokens
+
+`POST /api/auth/login` checks e-mail and password and starts a login session; the web app keeps it going with `POST /api/auth/refresh` (code: `AuthController` -> `AuthenticationService`, security setup in `com.ccards.api.security`).
+
+- **Access token:** a JWT signed with RS256, valid for 15 minutes, returned in the body as `{"accessToken", "tokenType": "Bearer", "expiresIn": 900}`. Its `sub` is the user id, `roles` holds the roles (granted as `ROLE_*`), `iss` is `ccards.jwt.issuer`. Send it as `Authorization: Bearer <token>`. Spring Security's OAuth2 resource server checks signature, expiry and issuer on every request; the API keeps no session (no `JSESSIONID`).
+- **Refresh token:** 256 random bits in the cookie `ccards_refresh` (`HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, 7 days, `Secure` unless `ccards.auth.cookie-secure` is false, as in the `local` profile because Safari drops `Secure` cookies on `http://localhost`). It never appears in a body. Only its SHA-256 is stored, in `refresh_token` (`V8`). `SameSite=Strict` plus the path is why the cookie needs no CSRF token.
+- **Rotation and reuse:** every refresh uses up the presented token and sets a new one in the same family (one family per login). A used token that comes back means it was copied: the whole family is deleted, so that login has to start over; other logins of the user keep working. Two refreshes with the same token at once are serialised by a row lock, and the second counts as reuse.
+- **Logout:** `POST /api/auth/logout` deletes the cookie's family and clears the cookie; `204`, also without a cookie.
+- **Failures:** an unknown e-mail, a wrong password and an unverified account all give the same `401` "Invalid e-mail or password."; the account status is checked only after the password, so timing does not tell them apart either. A bad refresh token gives `401` and clears the cookie. A request to `/api/auth/me` without a valid token gives `401` with `WWW-Authenticate: Bearer`, in the usual problem format (`ProblemAuthenticationEntryPoint` hands it to `GlobalExceptionHandler`). A request that sends an invalid token to an open endpoint gets `401` too; without a token nothing changes.
+- **Keys:** `ccards.jwt.public-key` and `ccards.jwt.private-key` take PEM locations (`file:...` or `classpath:...`; an X.509 public key and a PKCS#8 private key). Set both or neither: without them the API generates a key pair at startup and logs a warning, so locally every restart logs everyone out. No key is committed. To create a pair:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.key
+openssl pkey -in jwt.key -pubout -out jwt.pub
+```
+
+- `LoginApiTests` (Testcontainers) cover the whole flow; `AuthenticationServiceTests` cover rotation and reuse with a fixed `Clock`.
+
+```sh
+curl -i -c cookies.txt -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"tom@example.com","password":"correct horse 42"}'
+curl -i localhost:8080/api/auth/me -H "Authorization: Bearer <accessToken>"
+curl -i -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh
+curl -i -b cookies.txt -X POST localhost:8080/api/auth/logout
 ```
 
 ## Card write API
@@ -230,7 +256,7 @@ The `CI` check must have run at least once before it can be required. To remove 
 - **Cards:** `GET /api/cards?page=&size=&sort=` (one page of cards, `size` 1-100, default 20; `sort` is `name` (default), `lastUsed` (never used last) or `mostUsed`, ties ordered by name, favorites first in every order, anything else a 400) and `GET /api/cards/{id}` (404 problem details for an unknown id). Entities (`LoyaltyCard`) never leave the service: the controller maps them to the generated `Card` DTO with MapStruct (`CardMapper`), which also keeps `ownerId` off the wire.
 - **Favorites:** `PUT /api/cards/{id}/favorite` marks a card and `DELETE /api/cards/{id}/favorite` removes the mark. Both answer 204, also when nothing changes, and 404 for an unknown card. `PATCH` does not accept `favorite`.
 - **Usage:** `POST /api/cards/{id}/usage` counts one use of a card (204, 404 for an unknown card).
-- **Auth:** `POST /api/auth/register` (`201` with `UserResponse`, `400` with the violated fields, `409` for a registered e-mail), `POST /api/auth/verify-email` (`204`, `400` for a missing or unusable token) and `POST /api/auth/resend-verification` (`202`, `400` for a missing or malformed e-mail); see "E-mail verification". `UserMapper` maps the `User` entity to `UserResponse`, which has no password fields, so the hash cannot leak.
+- **Auth:** `POST /api/auth/register` (`201` with `UserResponse`, `400` with the violated fields, `409` for a registered e-mail), `POST /api/auth/verify-email` (`204`, `400` for a missing or unusable token) and `POST /api/auth/resend-verification` (`202`, `400` for a missing or malformed e-mail); see "E-mail verification". `POST /api/auth/login` (`200` with `AccessTokenResponse` and the refresh cookie, `400`, `401`), `POST /api/auth/refresh` (`200`, `401`), `POST /api/auth/logout` (`204`) and `GET /api/auth/me` (`200` with `UserResponse`, `401`; needs the `bearerAuth` scheme); see "Login and tokens". `UserMapper` maps the `User` entity to `UserResponse`, which has no password fields, so the hash cannot leak.
 - **Barcode:** `GET /api/cards/{id}/barcode?format=png|svg` (default `png`) draws the card number as its `barcodeType` (EAN-13, EAN-8, UPC-A, Code 128, QR) with ZXing, in `BarcodeService`. The response has an `ETag` (`"<card version>-<format>"`) and `Cache-Control: no-cache, private`, so a repeat request with `If-None-Match` gets 304 without rendering. An unknown `format` is a 400, an unknown card a 404, and a number its type cannot encode (for example non-ASCII in Code 128) a 422.
 
 ```sh
