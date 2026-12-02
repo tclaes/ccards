@@ -10,6 +10,9 @@ import { AuthStore } from '@core/auth/auth.store';
 import { NotificationService } from '@core/notification/notification.service';
 
 describe('appConfig', () => {
+  // A logged-out marker left in web storage by another test would stop the restore.
+  beforeEach(() => localStorage.clear());
+
   it('tries to restore the session from the refresh cookie on start', async () => {
     TestBed.configureTestingModule({
       providers: [...appConfig.providers, provideHttpClientTesting()],

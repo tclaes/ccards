@@ -25,7 +25,10 @@ describe('AuthStore', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   const tokens = (accessToken: string) => ({
     accessToken,
