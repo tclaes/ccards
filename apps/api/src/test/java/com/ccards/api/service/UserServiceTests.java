@@ -29,8 +29,10 @@ class UserServiceTests {
 
 	private final PasswordEncoder encoder = new BCryptPasswordEncoder();
 
+	private final EmailVerificationService verification = mock(EmailVerificationService.class);
+
 	private final UserService service = new UserService(repository, encoder,
-			Validation.buildDefaultValidatorFactory().getValidator());
+			Validation.buildDefaultValidatorFactory().getValidator(), verification);
 
 	private User saved() {
 		when(repository.saveAndFlush(any(User.class))).thenAnswer(call -> call.getArgument(0));
@@ -44,6 +46,13 @@ class UserServiceTests {
 		assertThat(user.getEmail()).isEqualTo("tom@example.com");
 		assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING_VERIFICATION);
 		assertThat(user.getRoles()).containsExactly(UserRole.USER);
+	}
+
+	@Test
+	void issuesAVerificationTokenForTheSavedUser() {
+		User user = saved();
+
+		verify(verification).issueToken(user);
 	}
 
 	@Test
@@ -75,6 +84,7 @@ class UserServiceTests {
 		assertThatThrownBy(() -> service.register(new RegistrationData("TOM@example.com", PASSWORD)))
 			.isInstanceOf(EmailAlreadyRegisteredException.class);
 		verify(repository, never()).saveAndFlush(any());
+		verify(verification, never()).issueToken(any());
 	}
 
 	@Test
@@ -83,6 +93,7 @@ class UserServiceTests {
 
 		assertThatThrownBy(() -> service.register(new RegistrationData("tom@example.com", PASSWORD)))
 			.isInstanceOf(EmailAlreadyRegisteredException.class);
+		verify(verification, never()).issueToken(any());
 	}
 
 	@Test
@@ -92,6 +103,7 @@ class UserServiceTests {
 					e -> assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
 						.containsExactlyInAnyOrder("email", "password"));
 		verify(repository, never()).saveAndFlush(any());
+		verify(verification, never()).issueToken(any());
 	}
 
 	@Test

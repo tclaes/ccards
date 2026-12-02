@@ -302,7 +302,8 @@ paths:
       operationId: registerUser
       summary: Register a new user
       description: |
-        Creates an account with role `USER` and status `PENDING_VERIFICATION`.
+        Creates an account with role `USER` and status `PENDING_VERIFICATION`
+        and sends a verification e-mail to the address.
         The e-mail is trimmed and stored in lower case. The password is stored
         as a one-way hash and is never returned.
       requestBody:
@@ -326,6 +327,55 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Confirm an e-mail address with the token from the verification e-mail
+      description: |
+        A valid token makes the account `ACTIVE` and can be used only once.
+        Tokens expire 24 hours after they are issued.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '204':
+          description: The e-mail is verified and the account is active
+        '400':
+          description: |
+            The token is missing (`errors` names `token`), or it is unknown, expired,
+            already used or replaced by a newer one (the same answer for every reason).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendVerification
+      summary: Send a new verification e-mail
+      description: |
+        Sends a new link when the address belongs to an account that still waits for
+        verification; earlier links of that account stop working. The answer is the
+        same whether or not the address is registered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+      responses:
+        '202':
+          description: Accepted; a mail is sent only to a pending account
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalServerError'
 components:
@@ -426,6 +476,23 @@ components:
           description: |
             At least 12 characters and at most 72 bytes, with at least one letter and one digit.
           writeOnly: true
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: The token from the link in the verification e-mail.
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          description: |
+            A valid e-mail address of at most 254 characters. Surrounding spaces are
+            ignored and letter case does not matter.
+          example: tom@example.com
     UserResponse:
       type: object
       required: [id, email]

@@ -143,7 +143,7 @@ The migration tests (`FlywayMigrationTests`) start a throwaway PostgreSQL with T
 
 - **Fields:** `id` (UUID), `email`, `passwordHash`, `status` (`PENDING_VERIFICATION` or `ACTIVE`), `roles` (`USER`, `ADMIN`, a user may have several) and `createdAt` / `updatedAt`. Status and roles are stored by name behind CHECK constraints.
 - **E-mail is unique whatever its letter case:** it is stored trimmed and in lower case, and a unique index on `lower(email)` guarantees it for every writer.
-- **`POST /api/auth/register`** (`AuthController` -> `UserService`) takes `email` and `password` and answers `201` with only `id` and `email`. A new user is `PENDING_VERIFICATION` with role `USER`; e-mail verification (CC-17) will make them `ACTIVE`. An e-mail that is already registered gives `409`. Registration reveals that an address is taken; CC-17 and CC-22 are where that is handled.
+- **`POST /api/auth/register`** (`AuthController` -> `UserService`) takes `email` and `password` and answers `201` with only `id` and `email`. A new user is `PENDING_VERIFICATION` with role `USER` and gets a verification e-mail (see below). An e-mail that is already registered gives `409`. Registration reveals that an address is taken; CC-22 is where that is handled.
 - **Password rules** (`@ValidPassword`): at least 12 characters, at most 72 **bytes** (BCrypt ignores everything after 72 bytes), with at least one letter and one digit. The password is hashed with BCrypt through the `PasswordEncoder` bean in `SecurityConfig` and never returned or logged.
 - **Spring Security is on the classpath but allows every request.** `SecurityConfig` permits all requests, so the card API, Swagger UI and `/api/health` behave as before. Login with tokens (CC-18) and per-user cards (CC-19) replace that with real rules. `UserAccountDetailsService` (the `UserDetailsService`, in `com.ccards.api.security`) loads a user by e-mail for them; only `ACTIVE` users are enabled.
 - **Needs a database,** like the card beans: without `spring.datasource.url` there is no `/api/auth/register`, and the default profile excludes Boot's generated in-memory user.
@@ -152,6 +152,25 @@ The migration tests (`FlywayMigrationTests`) start a throwaway PostgreSQL with T
 ```sh
 curl -i -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
   -d '{"email":"tom@example.com","password":"correct horse 42"}'
+```
+
+### E-mail verification
+
+A new account becomes `ACTIVE` (and so can log in once CC-18 lands) only after its owner opens the link in the verification e-mail.
+
+- **The mail** is sent by `VerificationMailer` (`com.ccards.api.mail`) with Spring Mail, rendered from the Thymeleaf template `templates/mail/verify-email.html`. It goes out only after the registration has committed (`@TransactionalEventListener`), so a rolled-back registration never gets one. A failed send is logged (without the token) and not retried; the user asks for a new link. Locally it lands in Mailpit: http://localhost:8025.
+- **The link** points to the web app: `<ccards.web-base-url>/verify-email?token=...` (default `http://localhost:4200`). The sender is `ccards.mail.from` (default `no-reply@ccards.local`). Both are in `application.yml`.
+- **Tokens** are 32 random bytes (Base64url, 43 characters) and valid for 24 hours. Only their SHA-256 is stored, in `email_verification_token` (`V7`); a fast hash is enough because a 256-bit random value cannot be guessed, and it keeps the token searchable. A user has at most one usable token: confirming it or asking for a new one removes the others.
+- **`POST /api/auth/verify-email`** with `{"token": "..."}` answers `204` and makes the user `ACTIVE`. An unknown, expired, used or replaced token gives the same `400` problem; a missing token gives `400` with `errors` naming `token`.
+- **`POST /api/auth/resend-verification`** with `{"email": "..."}` always answers `202`, so it does not tell whether an address is registered. Only an account that is still `PENDING_VERIFICATION` gets a new mail, and its earlier links stop working.
+- **The web page** `/verify-email` (`features/account/verify-email`) sends the token from the link to the API and shows the result; for an invalid or expired link it offers a form to request a new one.
+- Time comes from the `Clock` bean, so tests fix it instead of waiting 24 hours. `AuthApiTests` replace `JavaMailSender` with a mock and read the token from the captured mail.
+
+```sh
+# After registering: copy the token from the mail in Mailpit (http://localhost:8025)
+curl -i -X POST localhost:8080/api/auth/verify-email -H 'Content-Type: application/json' -d '{"token":"<token>"}'
+curl -i -X POST localhost:8080/api/auth/resend-verification -H 'Content-Type: application/json' \
+  -d '{"email":"tom@example.com"}'
 ```
 
 ## Card write API
@@ -211,7 +230,7 @@ The `CI` check must have run at least once before it can be required. To remove 
 - **Cards:** `GET /api/cards?page=&size=&sort=` (one page of cards, `size` 1-100, default 20; `sort` is `name` (default), `lastUsed` (never used last) or `mostUsed`, ties ordered by name, favorites first in every order, anything else a 400) and `GET /api/cards/{id}` (404 problem details for an unknown id). Entities (`LoyaltyCard`) never leave the service: the controller maps them to the generated `Card` DTO with MapStruct (`CardMapper`), which also keeps `ownerId` off the wire.
 - **Favorites:** `PUT /api/cards/{id}/favorite` marks a card and `DELETE /api/cards/{id}/favorite` removes the mark. Both answer 204, also when nothing changes, and 404 for an unknown card. `PATCH` does not accept `favorite`.
 - **Usage:** `POST /api/cards/{id}/usage` counts one use of a card (204, 404 for an unknown card).
-- **Auth:** `POST /api/auth/register` (`201` with `UserResponse`, `400` with the violated fields, `409` for a registered e-mail). `UserMapper` maps the `User` entity to `UserResponse`, which has no password fields, so the hash cannot leak.
+- **Auth:** `POST /api/auth/register` (`201` with `UserResponse`, `400` with the violated fields, `409` for a registered e-mail), `POST /api/auth/verify-email` (`204`, `400` for a missing or unusable token) and `POST /api/auth/resend-verification` (`202`, `400` for a missing or malformed e-mail); see "E-mail verification". `UserMapper` maps the `User` entity to `UserResponse`, which has no password fields, so the hash cannot leak.
 - **Barcode:** `GET /api/cards/{id}/barcode?format=png|svg` (default `png`) draws the card number as its `barcodeType` (EAN-13, EAN-8, UPC-A, Code 128, QR) with ZXing, in `BarcodeService`. The response has an `ETag` (`"<card version>-<format>"`) and `Cache-Control: no-cache, private`, so a repeat request with `If-None-Match` gets 304 without rendering. An unknown `format` is a 400, an unknown card a 404, and a number its type cannot encode (for example non-ASCII in Code 128) a 422.
 
 ```sh

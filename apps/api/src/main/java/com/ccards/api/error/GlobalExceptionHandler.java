@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import com.ccards.api.service.BarcodeNotRenderableException;
 import com.ccards.api.service.CardNotFoundException;
 import com.ccards.api.service.EmailAlreadyRegisteredException;
+import com.ccards.api.service.InvalidVerificationTokenException;
 import com.ccards.api.service.InvalidPatchException;
 import com.ccards.api.service.UnsupportedFormatException;
 import com.ccards.api.service.UnsupportedSortException;
@@ -111,6 +112,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
 				"An account with this e-mail address already exists.");
 		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.CONFLICT, request);
+	}
+
+	@ExceptionHandler(InvalidVerificationTokenException.class)
+	protected ResponseEntity<Object> handleInvalidVerificationToken(InvalidVerificationTokenException ex,
+			WebRequest request) {
+		// One answer for unknown, expired, used and replaced tokens: the reason is nobody's business.
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+				"This verification link is invalid or has expired.");
+		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
 	}
 
 	@ExceptionHandler(UnsupportedFormatException.class)
