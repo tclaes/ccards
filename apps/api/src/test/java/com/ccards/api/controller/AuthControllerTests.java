@@ -3,6 +3,8 @@ package com.ccards.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verify;
 
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +26,8 @@ import com.ccards.api.repository.UserRole;
 import com.ccards.api.repository.UserStatus;
 import com.ccards.api.security.SecurityConfig;
 import com.ccards.api.service.EmailAlreadyRegisteredException;
+import com.ccards.api.service.EmailVerificationService;
+import com.ccards.api.service.InvalidVerificationTokenException;
 import com.ccards.api.service.UserService;
 
 @WebMvcTest(controllers = AuthController.class, properties = "spring.datasource.url=jdbc:unused")
@@ -38,8 +42,15 @@ class AuthControllerTests {
 	@MockitoBean
 	private UserService service;
 
+	@MockitoBean
+	private EmailVerificationService verification;
+
 	private MockMvcRequestBuilder register(String body) {
-		return mvc.post().uri("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body);
+		return post("/api/auth/register", body);
+	}
+
+	private MockMvcRequestBuilder post(String uri, String body) {
+		return mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(body);
 	}
 
 	@Test
@@ -77,6 +88,50 @@ class AuthControllerTests {
 			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
 			.bodyJson()
 			.extractingPath("$.status").isEqualTo(409);
+	}
+
+	@Test
+	void validTokenIs204() {
+		assertThat(post("/api/auth/verify-email", """
+				{"token":"abc"}""")).hasStatus(204);
+
+		verify(verification).verify("abc");
+	}
+
+	@Test
+	void invalidTokenIs400ProblemWithoutDetailsOfTheReason() {
+		willThrow(new InvalidVerificationTokenException()).given(verification).verify("abc");
+
+		assertThat(post("/api/auth/verify-email", """
+				{"token":"abc"}"""))
+			.hasStatus(400)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.bodyJson()
+			.extractingPath("$.detail").isEqualTo("This verification link is invalid or has expired.");
+	}
+
+	@Test
+	void missingTokenNamesTheField() {
+		assertThat(post("/api/auth/verify-email", "{}"))
+			.hasStatus(400)
+			.bodyJson()
+			.extractingPath("$.errors[*].field").asArray().containsExactly("token");
+	}
+
+	@Test
+	void resendIs202() {
+		assertThat(post("/api/auth/resend-verification", """
+				{"email":"tom@example.com"}""")).hasStatus(202);
+
+		verify(verification).resend("tom@example.com");
+	}
+
+	@Test
+	void resendWithoutEmailNamesTheField() {
+		assertThat(post("/api/auth/resend-verification", "{}"))
+			.hasStatus(400)
+			.bodyJson()
+			.extractingPath("$.errors[*].field").asArray().containsExactly("email");
 	}
 
 }

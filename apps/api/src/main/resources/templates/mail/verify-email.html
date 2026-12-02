@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="utf-8" />
+    <title>Verify your e-mail address</title>
+  </head>
+  <body style="font-family: sans-serif; line-height: 1.5">
+    <h1 style="font-size: 1.25rem">Welcome to ccards</h1>
+    <p>
+      Please confirm that this is your e-mail address to activate your account.
+    </p>
+    <p>
+      <a th:href="${link}" href="#">Verify my e-mail address</a>
+    </p>
+    <p>
+      Or copy this link into your browser:<br /><span th:text="${link}"
+        >link</span
+      >
+    </p>
+    <p>
+      The link works once and expires after 24 hours. If you did not create an
+      account, you can ignore this e-mail.
+    </p>
+  </body>
+</html>

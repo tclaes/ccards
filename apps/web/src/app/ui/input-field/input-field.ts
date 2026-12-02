@@ -11,7 +11,9 @@ import { fieldErrorState } from '../field-errors/field-error-state';
     <label>
       {{ label() }}
       <input
-        type="text"
+        [type]="type()"
+        [attr.autocomplete]="autocomplete() ?? null"
+        [attr.spellcheck]="type() === 'email' ? 'false' : null"
         [formField]="field()"
         [attr.aria-invalid]="errors.invalidMark()"
         [attr.aria-describedby]="errors.describedBy()"
@@ -25,6 +27,10 @@ import { fieldErrorState } from '../field-errors/field-error-state';
 export class InputField {
   readonly label = input.required<string>();
   readonly field = input.required<FieldTree<string>>();
+  /** `email` gives the e-mail keyboard and keeps spell check from rewriting the address. */
+  readonly type = input<'text' | 'email'>('text');
+  /** The autofill hint, for example `email`. */
+  readonly autocomplete = input<string>();
 
   protected readonly errors = fieldErrorState(this.field);
 }

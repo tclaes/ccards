@@ -28,5 +28,12 @@ export const appRoutes: Route[] = [
     loadComponent: () =>
       import('./features/cards/cards-page/cards-page').then((m) => m.CardsPage),
   },
+  {
+    path: 'verify-email',
+    loadComponent: () =>
+      import('./features/account/verify-email/verify-email-page').then(
+        (m) => m.VerifyEmailPage,
+      ),
+  },
   { path: '**', redirectTo: 'cards' },
 ];

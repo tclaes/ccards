@@ -1,6 +1,12 @@
 package com.ccards.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,8 +16,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,16 +29,23 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+
 /**
- * Registration over HTTP against the real migrations on a throwaway PostgreSQL.
+ * Registration and e-mail verification over HTTP against the real migrations on a throwaway PostgreSQL.
+ * Mail is captured by a mocked {@link JavaMailSender} instead of an SMTP server.
  * Skipped (not failed) when Docker is unavailable. Every test registers its own e-mail,
  * so the tests do not depend on each other's rows.
  */
@@ -52,6 +69,36 @@ class AuthApiTests {
 
 	@Autowired
 	private PasswordEncoder encoder;
+
+	@Autowired
+	private UserDetailsService userDetails;
+
+	@MockitoBean
+	private JavaMailSender mailSender;
+
+	@BeforeEach
+	void mailSenderBuildsRealMessages() {
+		given(mailSender.createMimeMessage()).willAnswer(call -> new MimeMessage((Session) null));
+	}
+
+	/** The token from the link in the last e-mail sent, which must have gone to this address. */
+	private String mailedToken(String email) throws Exception {
+		ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+		verify(mailSender, atLeastOnce()).send(sent.capture());
+		MimeMessage message = sent.getValue();
+		assertThat(message.getAllRecipients()[0].toString()).isEqualTo(email);
+		Matcher link = Pattern.compile("verify-email\\?token=([A-Za-z0-9_-]+)").matcher((String) message.getContent());
+		assertThat(link.find()).isTrue();
+		return link.group(1);
+	}
+
+	private ResponseSpec post(String uri, Map<String, String> body) {
+		return client.post().uri(uri).contentType(MediaType.APPLICATION_JSON).body(body).exchange();
+	}
+
+	private String status(String email) {
+		return jdbc.queryForObject("select status from users where email = ?", String.class, email);
+	}
 
 	private static String newEmail() {
 		return "user-" + UUID.randomUUID() + "@example.com";
@@ -169,6 +216,73 @@ class AuthApiTests {
 			assertThat(statuses).filteredOn(status -> status == 409).hasSize(requests - 1);
 		}
 		assertThat(users(email)).isEqualTo(1);
+	}
+
+	@Test
+	void mailedTokenActivatesTheAccountOnce() throws Exception {
+		String email = newEmail();
+		register(email, PASSWORD).expectStatus().isCreated();
+		String token = mailedToken(email);
+		assertThat(userDetails.loadUserByUsername(email).isEnabled()).isFalse();
+
+		post("/api/auth/verify-email", Map.of("token", token)).expectStatus().isNoContent();
+
+		assertThat(status(email)).isEqualTo("ACTIVE");
+		assertThat(userDetails.loadUserByUsername(email).isEnabled()).isTrue();
+		post("/api/auth/verify-email", Map.of("token", token)).expectStatus().isBadRequest()
+			.expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
+	}
+
+	@Test
+	void onlyTheHashOfTheTokenIsStored() throws Exception {
+		String email = newEmail();
+		register(email, PASSWORD).expectStatus().isCreated();
+		String token = mailedToken(email);
+
+		String stored = jdbc.queryForObject("""
+				select t.token_hash from email_verification_token t join users u on u.id = t.user_id
+				where u.email = ?""", String.class, email);
+
+		assertThat(stored).hasSize(64).isNotEqualTo(token);
+	}
+
+	@Test
+	void rejectedRegistrationSendsNoMail() {
+		String email = newEmail();
+		register(email, PASSWORD).expectStatus().isCreated();
+		clearInvocations(mailSender);
+
+		register(email, PASSWORD).expectStatus().isEqualTo(409);
+		register(newEmail(), "short1").expectStatus().isBadRequest();
+
+		verify(mailSender, never()).send(any(MimeMessage.class));
+	}
+
+	@Test
+	void resendSendsANewLinkAndTheOldOneStopsWorking() throws Exception {
+		String email = newEmail();
+		register(email, PASSWORD).expectStatus().isCreated();
+		String first = mailedToken(email);
+
+		post("/api/auth/resend-verification", Map.of("email", email.toUpperCase())).expectStatus().isAccepted();
+		String second = mailedToken(email);
+
+		assertThat(second).isNotEqualTo(first);
+		post("/api/auth/verify-email", Map.of("token", first)).expectStatus().isBadRequest();
+		post("/api/auth/verify-email", Map.of("token", second)).expectStatus().isNoContent();
+	}
+
+	@Test
+	void resendForAnUnknownAddressIs202AndSendsNothing() {
+		post("/api/auth/resend-verification", Map.of("email", newEmail())).expectStatus().isAccepted();
+
+		verify(mailSender, never()).send(any(MimeMessage.class));
+	}
+
+	@Test
+	void resendForAMalformedAddressIs400() {
+		post("/api/auth/resend-verification", Map.of("email", "not-an-email")).expectStatus().isBadRequest()
+			.expectBody().jsonPath("$.errors[0].field").isEqualTo("email");
 	}
 
 }

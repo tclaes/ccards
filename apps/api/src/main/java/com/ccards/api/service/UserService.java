@@ -1,6 +1,5 @@
 package com.ccards.api.service;
 
-import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,7 +17,10 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 
-/** User registration. A write is one transaction: it all happens, or nothing does. */
+/**
+ * User registration. A write is one transaction: it all happens, or nothing does, and the verification
+ * e-mail is only sent once it has committed.
+ */
 @ConditionalOnProperty("spring.datasource.url") // no database in the default profile, so no users
 @Service
 public class UserService {
@@ -29,22 +31,32 @@ public class UserService {
 
 	private final Validator validator;
 
-	UserService(UserRepository repository, PasswordEncoder passwordEncoder, Validator validator) {
+	private final EmailVerificationService verification;
+
+	UserService(UserRepository repository, PasswordEncoder passwordEncoder, Validator validator,
+			EmailVerificationService verification) {
 		this.repository = repository;
 		this.passwordEncoder = passwordEncoder;
 		this.validator = validator;
+		this.verification = verification;
 	}
 
-	/** The e-mail is stored trimmed and in lower case, so one address is one account whatever its letter case. */
+	/** The e-mail is stored trimmed and in lower case (see {@link EmailAddresses}). */
 	@Transactional
 	public User register(RegistrationData input) {
-		RegistrationData data = new RegistrationData(normalise(input.email()), input.password());
+		RegistrationData data = new RegistrationData(EmailAddresses.normalise(input.email()), input.password());
 		validate(data);
 		if (repository.existsByEmailIgnoreCase(data.email())) {
 			throw new EmailAlreadyRegisteredException();
 		}
 		User user = new User(data.email(), passwordEncoder.encode(data.password()), UserStatus.PENDING_VERIFICATION,
 				Set.of(UserRole.USER));
+		User saved = save(user);
+		verification.issueToken(saved);
+		return saved;
+	}
+
+	private User save(User user) {
 		try {
 			return repository.saveAndFlush(user);
 		}
@@ -53,10 +65,6 @@ public class UserService {
 			// the unique index on lower(email) is the only constraint the validated data can still break.
 			throw new EmailAlreadyRegisteredException();
 		}
-	}
-
-	private static String normalise(String email) {
-		return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
 	}
 
 	private void validate(RegistrationData data) {

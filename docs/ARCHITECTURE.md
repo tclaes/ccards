@@ -23,6 +23,8 @@ Both sides generate their types from `libs/api-contract/openapi.yaml`. Change th
 - The database schema is owned by Flyway migrations; Hibernate only validates.
 - Failures are mapped to problem details in one place (`GlobalExceptionHandler`), not in controllers.
 - Security setup lives in `security` (`SecurityConfig`, the `UserDetailsService`). It depends on `repository`; controllers and services do not depend on it, except that `UserService` takes the `PasswordEncoder` bean. The filter chain currently permits every request (see the README section "Users and registration").
+- Outgoing e-mail lives in `mail` (`VerificationMailer`). It listens for events that services publish (`VerificationTokenIssued`) and sends after the transaction commits; services never call it directly. Mail bodies are Thymeleaf templates in `src/main/resources/templates/mail`.
+- Code that depends on the current time takes the `Clock` bean instead of calling `Instant.now()`, so tests can fix the time.
 
 ## Frontend (`apps/web/src/app`)
 

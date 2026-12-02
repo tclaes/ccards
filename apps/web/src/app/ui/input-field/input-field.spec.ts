@@ -8,14 +8,23 @@ import { TextareaField } from '../textarea-field/textarea-field';
   imports: [InputField, TextareaField],
   template: `
     <app-input-field label="Name" [field]="f.name" />
+    <app-input-field
+      label="E-mail"
+      type="email"
+      autocomplete="email"
+      [field]="f.email"
+    />
     <app-textarea-field label="Note" [field]="f.note" />
   `,
 })
 class Host {
-  protected readonly f = form(signal({ name: '', note: '' }), (path) => {
-    required(path.name, { message: 'Name is required' });
-    maxLength(path.note, 3, { message: 'Too long' });
-  });
+  protected readonly f = form(
+    signal({ name: '', email: '', note: '' }),
+    (path) => {
+      required(path.name, { message: 'Name is required' });
+      maxLength(path.note, 3, { message: 'Too long' });
+    },
+  );
 }
 
 describe('InputField and TextareaField', () => {
@@ -40,6 +49,24 @@ describe('InputField and TextareaField', () => {
     expect(control(el, 'Note').tagName).toBe('TEXTAREA');
     expect(control(el, 'Name').hasAttribute('aria-invalid')).toBe(false);
     expect(el.querySelector('app-field-errors')).toBeNull();
+  });
+
+  it('is a plain text input unless told otherwise', async () => {
+    const fixture = await setup();
+    const name = control(fixture.nativeElement as HTMLElement, 'Name');
+
+    expect(name.getAttribute('type')).toBe('text');
+    expect(name.hasAttribute('autocomplete')).toBe(false);
+    expect(name.hasAttribute('spellcheck')).toBe(false);
+  });
+
+  it('can be an e-mail input with an autofill hint and no spell check', async () => {
+    const fixture = await setup();
+    const email = control(fixture.nativeElement as HTMLElement, 'E-mail');
+
+    expect(email.getAttribute('type')).toBe('email');
+    expect(email.getAttribute('autocomplete')).toBe('email');
+    expect(email.getAttribute('spellcheck')).toBe('false');
   });
 
   it('shows the error after blur and ties it to the control', async () => {
