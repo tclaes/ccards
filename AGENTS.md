@@ -42,11 +42,14 @@ Rules:
 
 - Only move items that are currently `Todo`. If the item is already `In Progress` or `Done`, leave it and tell the user.
 - If the issue is not on the board, or the command fails (missing `project` scope, no network), do not stop the task: say so in your reply and carry on.
+- In cloud sessions (Claude Code on the web, project threads) `gh project` is refused because it needs GraphQL. Skip the move there, carry on with the task, and tell the user in your reply that the item still needs to be moved to `In Progress` by hand or from a local session.
 - Verify the move: `gh project item-list 1 --owner tclaes --format json` shows `"status": "In Progress"` for the item.
 - Say in your reply that you moved the item.
 - Do not move items to `Done` yourself; that happens when the pull request is merged and the issue is closed.
 
 ## After coding is complete
+
+The two steps below use the `sentry-skills` plugin. If it is not installed in your session (for example in cloud sessions), skip both steps, carry on, and say in your reply that the simplifier and review were not run so the user can run them locally before merging. Do not substitute another skill silently.
 
 **When the implementation is finished (all tasks done, tests passing) and before you commit or open the pull request, run `/sentry-skills:code-simplifier`** on the code you changed. It simplifies and cleans up recently modified code without changing behavior.
 
