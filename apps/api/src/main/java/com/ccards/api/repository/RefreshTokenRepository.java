@@ -23,4 +23,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 	@Query("delete from RefreshToken t where t.familyId = :familyId")
 	int deleteByFamilyId(UUID familyId);
 
+	/** Ends every login of the user. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("delete from RefreshToken t where t.user = :user")
+	int deleteByUser(User user);
+
 }

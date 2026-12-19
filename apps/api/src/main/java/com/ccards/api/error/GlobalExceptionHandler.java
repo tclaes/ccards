@@ -14,6 +14,7 @@ import com.ccards.api.controller.RefreshCookie;
 import com.ccards.api.service.InvalidCredentialsException;
 import com.ccards.api.service.InvalidRefreshTokenException;
 import com.ccards.api.service.InvalidVerificationTokenException;
+import com.ccards.api.service.InvalidResetTokenException;
 import org.springframework.security.core.AuthenticationException;
 import com.ccards.api.service.InvalidPatchException;
 import com.ccards.api.service.UnsupportedFormatException;
@@ -124,6 +125,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		// One answer for unknown, expired, used and replaced tokens: the reason is nobody's business.
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"This verification link is invalid or has expired.");
+		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+	}
+
+	@ExceptionHandler(InvalidResetTokenException.class)
+	protected ResponseEntity<Object> handleInvalidResetToken(InvalidResetTokenException ex, WebRequest request) {
+		// One answer for unknown, expired, used and replaced tokens, as for verification links.
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+				"This password reset link is invalid or has expired.");
 		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
 	}
 
