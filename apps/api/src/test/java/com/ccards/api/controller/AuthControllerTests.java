@@ -36,9 +36,14 @@ import com.ccards.api.service.IssuedTokens;
 import com.ccards.api.service.EmailAlreadyRegisteredException;
 import com.ccards.api.service.EmailVerificationService;
 import com.ccards.api.service.InvalidVerificationTokenException;
+import com.ccards.api.service.InvalidResetTokenException;
+import com.ccards.api.service.PasswordResetService;
 import com.ccards.api.service.UserService;
 
 import jakarta.servlet.http.Cookie;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validation;
+import jakarta.validation.constraints.Size;
 
 @WebMvcTest(controllers = AuthController.class,
 		properties = { "spring.datasource.url=jdbc:unused", "ccards.auth.cookie-secure=true" })
@@ -58,6 +63,9 @@ class AuthControllerTests {
 
 	@MockitoBean
 	private AuthenticationService authentication;
+
+	@MockitoBean
+	private PasswordResetService passwordReset;
 
 	private static final IssuedTokens TOKENS = new IssuedTokens("the-access-token", Duration.ofMinutes(15),
 			"the-refresh-token", Duration.ofDays(7));
@@ -149,6 +157,67 @@ class AuthControllerTests {
 			.hasStatus(400)
 			.bodyJson()
 			.extractingPath("$.errors[*].field").asArray().containsExactly("email");
+	}
+
+	@Test
+	void forgotPasswordIs202() {
+		assertThat(post("/api/auth/forgot-password", """
+				{"email":"tom@example.com"}""")).hasStatus(202);
+
+		verify(passwordReset).request("tom@example.com");
+	}
+
+	@Test
+	void forgotPasswordWithoutEmailNamesTheField() {
+		assertThat(post("/api/auth/forgot-password", "{}"))
+			.hasStatus(400)
+			.bodyJson()
+			.extractingPath("$.errors[*].field").asArray().containsExactly("email");
+	}
+
+	private static final String RESET = """
+			{"token":"abc","password":"new password 42"}""";
+
+	@Test
+	void resetPasswordIs204() {
+		assertThat(post("/api/auth/reset-password", RESET)).hasStatus(204);
+
+		verify(passwordReset).reset("abc", "new password 42");
+	}
+
+	@Test
+	void invalidResetTokenIs400ProblemWithoutDetailsOfTheReason() {
+		willThrow(new InvalidResetTokenException()).given(passwordReset).reset("abc", "new password 42");
+
+		assertThat(post("/api/auth/reset-password", RESET))
+			.hasStatus(400)
+			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.bodyJson()
+			.extractingPath("$.detail").isEqualTo("This password reset link is invalid or has expired.");
+	}
+
+	@Test
+	void resetWithoutFieldsNamesBoth() {
+		assertThat(post("/api/auth/reset-password", "{}"))
+			.hasStatus(400)
+			.bodyJson()
+			.extractingPath("$.errors[*].field").asArray().contains("token", "password");
+	}
+
+	/** Stands in for the service's own validation, which reports the record component by name. */
+	private record WeakPassword(@Size(min = 12) String password) {
+	}
+
+	@Test
+	void rejectedPasswordNamesTheField() {
+		var violations = Validation.buildDefaultValidatorFactory().getValidator().validate(new WeakPassword("short1"));
+		willThrow(new ConstraintViolationException(violations)).given(passwordReset).reset("abc", "short1");
+
+		assertThat(post("/api/auth/reset-password", """
+				{"token":"abc","password":"short1"}"""))
+			.hasStatus(400)
+			.bodyJson()
+			.extractingPath("$.errors[*].field").asArray().containsExactly("password");
 	}
 
 	private static final String LOGIN = """

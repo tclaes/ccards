@@ -13,14 +13,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ccards.api.generated.api.AuthApi;
 import com.ccards.api.generated.model.AccessTokenResponse;
+import com.ccards.api.generated.model.ForgotPasswordRequest;
 import com.ccards.api.generated.model.LoginRequest;
 import com.ccards.api.generated.model.RegisterRequest;
 import com.ccards.api.generated.model.ResendVerificationRequest;
+import com.ccards.api.generated.model.ResetPasswordRequest;
 import com.ccards.api.generated.model.UserResponse;
 import com.ccards.api.generated.model.VerifyEmailRequest;
 import com.ccards.api.service.AuthenticationService;
 import com.ccards.api.service.EmailVerificationService;
 import com.ccards.api.service.IssuedTokens;
+import com.ccards.api.service.PasswordResetService;
 import com.ccards.api.service.RegistrationData;
 import com.ccards.api.service.UserService;
 
@@ -36,14 +39,18 @@ public class AuthController implements AuthApi {
 
 	private final AuthenticationService authentication;
 
+	private final PasswordResetService passwordReset;
+
 	private final boolean secureCookie;
 
 	public AuthController(UserService service, UserMapper mapper, EmailVerificationService verification,
-			AuthenticationService authentication, @Value("${ccards.auth.cookie-secure}") boolean secureCookie) {
+			AuthenticationService authentication, PasswordResetService passwordReset,
+			@Value("${ccards.auth.cookie-secure}") boolean secureCookie) {
 		this.service = service;
 		this.mapper = mapper;
 		this.verification = verification;
 		this.authentication = authentication;
+		this.passwordReset = passwordReset;
 		this.secureCookie = secureCookie;
 	}
 
@@ -63,6 +70,18 @@ public class AuthController implements AuthApi {
 	public ResponseEntity<Void> resendVerification(ResendVerificationRequest request) {
 		verification.resend(request.getEmail());
 		return ResponseEntity.accepted().build();
+	}
+
+	@Override
+	public ResponseEntity<Void> forgotPassword(ForgotPasswordRequest request) {
+		passwordReset.request(request.getEmail());
+		return ResponseEntity.accepted().build();
+	}
+
+	@Override
+	public ResponseEntity<Void> resetPassword(ResetPasswordRequest request) {
+		passwordReset.reset(request.getToken(), request.getPassword());
+		return ResponseEntity.noContent().build();
 	}
 
 	@Override

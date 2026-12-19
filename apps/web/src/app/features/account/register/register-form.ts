@@ -11,7 +11,7 @@ import type { RegisterRequest } from '@ccards/api-client';
 import type { FormProblem } from '@shared/utils/form/form-problem.model';
 import { requiredText } from '@shared/utils/form/required-text';
 import { InputField } from '@ui';
-import { passwordError } from './password-rules';
+import { passwordError } from '@shared/utils/form/password-rules';
 
 /**
  * The e-mail and password of a new account, with their validation. Dumb: it knows nothing
