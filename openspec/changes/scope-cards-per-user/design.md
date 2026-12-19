@@ -18,13 +18,13 @@ See proposal.md for why. Today `SecurityConfig` only protects `/api/auth/me`; ev
 
 *Alternative: `@PreAuthorize` with an ownership expression* (the issue's learning goal). It needs a second lookup per call or a custom permission evaluator, and it naturally gives 403, which reveals that the id exists. Filtering in the query is one round trip, cannot be forgotten on a new read path that uses the same repository methods, and gives 404. Method security is not enabled in this change (YAGNI); it fits later for role rules (for example an admin-only endpoint).
 
-### 2. Reading the current user: a small `CurrentUser` bean in `controller`
+### 2. Reading the current user: a small `CurrentUser` helper in `controller`
 
-`@AuthenticationPrincipal Jwt jwt` needs a parameter on the handler method, but the controller overrides generated interface methods and cannot add one. A `CurrentUser` component in the `controller` package reads the authentication from Spring Security's `SecurityContextHolder` and returns the `sub` as a `UUID`. `CardController` calls it and passes the owner id to `CardService` as an explicit argument, so the service stays free of HTTP and security types and is easy to test.
+`@AuthenticationPrincipal Jwt jwt` needs a parameter on the handler method, but the controller overrides generated interface methods and cannot add one. A package-private `CurrentUser.id()` in the `controller` package reads the authentication from Spring Security's `SecurityContextHolder` and returns the `sub` as a `UUID`. `AuthController.getCurrentUser` already read the context inline; it now uses the same helper. A static helper rather than an injected bean keeps the `@WebMvcTest` slices unchanged; tests set the user with `@WithMockUser`. `CardController` calls it and passes the owner id to `CardService` as an explicit argument, so the service stays free of HTTP and security types and is easy to test.
 
 *Alternative: the generator's `x-spring-provide-args` vendor extension* to add `@AuthenticationPrincipal Jwt jwt` to the generated signatures. It writes Java annotations into the language-neutral contract that the TypeScript client is also generated from. *Alternative: read the context in `CardService`*: hides a dependency on a global inside business code, against CODING_STYLES (no statics/globals in business code).
 
-The route rule guarantees an authenticated `JwtAuthenticationToken` on every card request, so `CurrentUser` throws `IllegalStateException` if there is none (a programming error, not a client error).
+The route rule guarantees an authenticated user on every card request, so `CurrentUser` does not handle a missing one: that would be a programming error, not a client error.
 
 ### 3. Migration V9: placeholder cards to the earliest user
 

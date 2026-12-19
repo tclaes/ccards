@@ -34,4 +34,21 @@ describe('CheckoutBarcode', () => {
     );
     expect(el.querySelector('.number')?.textContent).toBe('5412345678900');
   });
+
+  it('shows only the number while the image is still loading', () => {
+    fixture.componentRef.setInput('src', undefined);
+    fixture.detectChanges();
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector('.number')?.textContent).toBe('5412345678900');
+  });
+
+  it('explains when the image could not be loaded', () => {
+    fixture.componentRef.setInput('src', undefined);
+    fixture.componentRef.setInput('failed', true);
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'could not be shown',
+    );
+  });
 });

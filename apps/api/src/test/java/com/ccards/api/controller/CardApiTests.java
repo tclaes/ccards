@@ -11,14 +11,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
@@ -42,11 +45,22 @@ class CardApiTests {
 	@ServiceConnection
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
 
+	private static final UUID OWNER = UUID.randomUUID();
+
 	@Autowired
 	private RestTestClient client;
 
 	@Autowired
 	private JdbcTemplate jdbc;
+
+	@Autowired
+	private JwtEncoder jwtEncoder;
+
+	/** Every request comes from the same logged-in user; ownership itself is covered by CardOwnershipApiTests. */
+	@BeforeEach
+	void logIn() {
+		client = client.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(jwtEncoder, OWNER)).build();
+	}
 
 	private ResponseSpec create(String body) {
 		return client.post().uri("/api/cards").contentType(MediaType.APPLICATION_JSON).body(body).exchange();
@@ -81,7 +95,7 @@ class CardApiTests {
 
 		assertThat(rows(id)).isEqualTo(1);
 		assertThat(jdbc.queryForObject("select owner_id from loyalty_card where id = ?", UUID.class, UUID.fromString(id)))
-			.isEqualTo(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+			.isEqualTo(OWNER);
 	}
 
 	@Test

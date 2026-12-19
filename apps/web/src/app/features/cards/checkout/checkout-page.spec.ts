@@ -36,7 +36,16 @@ describe('CheckoutPage', () => {
     release: async () => undefined,
   }));
 
+  const createObjectURL = vi.fn(() => 'blob:barcode');
+  const revokeObjectURL = vi.fn();
+
   beforeEach(async () => {
+    createObjectURL.mockClear();
+    revokeObjectURL.mockClear();
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL, revokeObjectURL }),
+    );
     Object.defineProperty(navigator, 'wakeLock', {
       configurable: true,
       value: { request },
@@ -65,13 +74,19 @@ describe('CheckoutPage', () => {
     fixture.detectChanges();
   }
 
-  afterEach(() => Reflect.deleteProperty(navigator, 'wakeLock'));
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'wakeLock');
+    vi.unstubAllGlobals();
+  });
 
   const usageRequests = () =>
     http.match((r) => r.url.endsWith('/api/cards/abc/usage'));
 
   const pendingRequest = () =>
     http.expectOne((r) => r.url.endsWith('/api/cards/abc'));
+
+  const barcodeRequest = () =>
+    http.expectOne((r) => r.url.endsWith('/api/cards/abc/barcode'));
 
   it('shows a loading indicator and no barcode while the card loads', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain(
@@ -84,12 +99,42 @@ describe('CheckoutPage', () => {
   it('shows the barcode image, the number and the name', async () => {
     pendingRequest().flush(CARD);
     await settle();
+    const barcode = barcodeRequest();
+    expect(barcode.request.params.get('format')).toBe('svg');
+    expect(barcode.request.responseType).toBe('blob');
+    barcode.flush(new Blob(['<svg/>'], { type: 'image/svg+xml' }));
+    await settle();
 
     expect(el.querySelector('h1')?.textContent).toBe('Clubkaart');
-    expect(el.querySelector('img')?.getAttribute('src')).toBe(
-      '/api/cards/abc/barcode?format=svg',
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('blob:barcode');
+    expect(el.querySelector('.number')?.textContent).toBe('5412345678900');
+  });
+
+  it('frees the barcode image when the page closes', async () => {
+    pendingRequest().flush(CARD);
+    await settle();
+    barcodeRequest().flush(new Blob(['<svg/>'], { type: 'image/svg+xml' }));
+    await settle();
+
+    fixture.destroy();
+
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:barcode');
+  });
+
+  it('says the barcode could not be shown when it fails to load, without a toast', async () => {
+    pendingRequest().flush(CARD);
+    await settle();
+    barcodeRequest().flush(new Blob(), {
+      status: 500,
+      statusText: 'Server Error',
+    });
+    await settle();
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'could not be shown',
     );
     expect(el.querySelector('.number')?.textContent).toBe('5412345678900');
+    expect(TestBed.inject(NotificationService).notifications()).toEqual([]);
   });
 
   it('links back to the overview', () => {

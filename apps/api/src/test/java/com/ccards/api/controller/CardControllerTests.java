@@ -1,12 +1,15 @@
 package com.ccards.api.controller;
 
+import static com.ccards.api.controller.CardTestData.OWNER;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +23,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +42,7 @@ import com.ccards.api.service.CardService;
 import com.ccards.api.service.CardSort;
 
 /** Web layer only: the service is mocked, so no database or Docker is needed. */
+@WithMockUser(username = CardTestData.OWNER_ID)
 @WebMvcTest(controllers = CardController.class, properties = "spring.datasource.url=jdbc:unused")
 @Import({ GlobalExceptionHandler.class, CardMapperImpl.class, SecurityConfig.class })
 class CardControllerTests {
@@ -53,10 +59,20 @@ class CardControllerTests {
 	private BarcodeService barcodes;
 
 	@Test
+	@WithAnonymousUser
+	void withoutATokenIsProblem401() throws Exception {
+		mvc.perform(get("/api/cards"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
+			.andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
+		mvc.perform(get("/api/cards/{id}/barcode", UUID.randomUUID())).andExpect(status().isUnauthorized());
+	}
+
+	@Test
 	void listsTheFirstPageWithDefaultsOrderedByName() throws Exception {
 		UUID id = UUID.randomUUID();
 		LoyaltyCard card = CardTestData.card(id, "Albert Heijn");
-		when(service.list(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(card), PageRequest.of(0, 20), 25));
+		when(service.list(eq(OWNER), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(card), PageRequest.of(0, 20), 25));
 
 		mvc.perform(get("/api/cards"))
 			.andExpect(status().isOk())
@@ -70,7 +86,7 @@ class CardControllerTests {
 			.andExpect(jsonPath("$.totalPages").value(2));
 
 		ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-		verify(service).list(captor.capture());
+		verify(service).list(eq(OWNER), captor.capture());
 		Pageable requested = captor.getValue();
 		assertThat(requested.getPageNumber()).isZero();
 		assertThat(requested.getPageSize()).isEqualTo(20);
@@ -80,7 +96,7 @@ class CardControllerTests {
 	@Test
 	void passesExplicitPageAndSizeToTheService() throws Exception {
 		Pageable pageable = PageRequest.of(1, 5, CardSort.NAME.sort());
-		when(service.list(eq(pageable))).thenReturn(new PageImpl<>(List.of(), pageable, 5));
+		when(service.list(eq(OWNER), eq(pageable))).thenReturn(new PageImpl<>(List.of(), pageable, 5));
 
 		mvc.perform(get("/api/cards?page=1&size=5"))
 			.andExpect(status().isOk())
@@ -91,12 +107,12 @@ class CardControllerTests {
 	@ParameterizedTest
 	@CsvSource({ "name, NAME", "lastUsed, LAST_USED", "mostUsed, MOST_USED" })
 	void passesTheChosenOrderToTheService(String parameter, CardSort expected) throws Exception {
-		when(service.list(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+		when(service.list(eq(OWNER), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
 		mvc.perform(get("/api/cards").param("sort", parameter)).andExpect(status().isOk());
 
 		ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-		verify(service).list(captor.capture());
+		verify(service).list(eq(OWNER), captor.capture());
 		assertThat(captor.getValue().getSort()).isEqualTo(expected.sort());
 	}
 
@@ -111,7 +127,7 @@ class CardControllerTests {
 
 	@Test
 	void emptyListHasZeroTotals() throws Exception {
-		when(service.list(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+		when(service.list(eq(OWNER), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
 		mvc.perform(get("/api/cards"))
 			.andExpect(status().isOk())
@@ -136,7 +152,7 @@ class CardControllerTests {
 		UUID id = UUID.randomUUID();
 		LoyaltyCard card = CardTestData.card(id, "Colruyt");
 		card.setColor("#ff0000");
-		when(service.get(id)).thenReturn(card);
+		when(service.get(id, OWNER)).thenReturn(card);
 
 		mvc.perform(get("/api/cards/{id}", id))
 			.andExpect(status().isOk())
@@ -149,8 +165,8 @@ class CardControllerTests {
 	@Test
 	void doesNotExposeTheOwner() throws Exception {
 		UUID id = UUID.randomUUID();
-		when(service.get(id)).thenReturn(CardTestData.card(id, "Colruyt"));
-		when(service.list(any(Pageable.class)))
+		when(service.get(id, OWNER)).thenReturn(CardTestData.card(id, "Colruyt"));
+		when(service.list(eq(OWNER), any(Pageable.class)))
 			.thenReturn(new PageImpl<>(List.of(CardTestData.card(id, "Colruyt")), PageRequest.of(0, 20), 1));
 
 		mvc.perform(get("/api/cards/{id}", id))
@@ -164,7 +180,7 @@ class CardControllerTests {
 	@Test
 	void unknownIdIsProblem404WithoutLeakingTheExceptionMessage() throws Exception {
 		UUID id = UUID.randomUUID();
-		when(service.get(id)).thenThrow(new CardNotFoundException(id));
+		when(service.get(id, OWNER)).thenThrow(new CardNotFoundException(id));
 
 		mvc.perform(get("/api/cards/{id}", id))
 			.andExpect(status().isNotFound())

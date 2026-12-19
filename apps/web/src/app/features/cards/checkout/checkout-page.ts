@@ -51,7 +51,8 @@ import { CheckoutBarcode } from './checkout-barcode';
         @if (card.value(); as shown) {
           <h1>{{ shown.name }}</h1>
           <app-checkout-barcode
-            [src]="'/api/cards/' + shown.id + '/barcode?format=svg'"
+            [src]="barcodeUrl()"
+            [failed]="!!barcode.error()"
             [number]="shown.cardNumber"
             [name]="shown.name"
           />
@@ -79,6 +80,24 @@ export class CheckoutPage {
       ),
   });
 
+  /** Loaded through the API client, not a plain image URL, so the request carries the access token. */
+  protected readonly barcode = resource({
+    // value() throws while the card is in an error state, so ask hasValue() first.
+    params: () => (this.card.hasValue() ? this.card.value().id : undefined),
+    loader: ({ params }) =>
+      firstValueFrom(
+        this.api.getCardBarcode(params, 'svg', undefined, 'body', false, {
+          httpHeaderAccept: 'image/svg+xml',
+          context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
+        }),
+      ),
+  });
+
+  protected readonly barcodeUrl = computed(() => {
+    if (!this.barcode.hasValue()) return undefined;
+    return URL.createObjectURL(this.barcode.value());
+  });
+
   protected readonly view = computed(() => {
     if (this.isNotFound()) return 'not-found';
     if (this.card.error()) return 'error';
@@ -87,6 +106,11 @@ export class CheckoutPage {
 
   constructor() {
     keepScreenAwake();
+    // An object URL keeps its image in memory until revoked: free it when it is replaced or the page closes.
+    effect((onCleanup) => {
+      const url = this.barcodeUrl();
+      if (url) onCleanup(() => URL.revokeObjectURL(url));
+    });
     // Once per card id: a retry of the card load must not count as another use.
     effect(() => {
       const id = this.id();

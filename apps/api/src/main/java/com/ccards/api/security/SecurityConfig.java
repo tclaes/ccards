@@ -20,7 +20,7 @@ import com.ccards.api.service.AccessTokenIssuer;
 /**
  * A stateless API: every request that needs a user carries a signed access token
  * ({@code Authorization: Bearer ...}), validated by Spring Security's OAuth2 resource server.
- * Only {@code /api/auth/me} needs one so far; the card API stays open until cards belong to users (CC-19).
+ * {@code /api/auth/me} and the card API need one; the other auth endpoints, Swagger UI and health stay open.
  * The JWT keys are imported with the chain, so every test slice that imports it can validate tokens.
  */
 @Configuration
@@ -35,7 +35,7 @@ public class SecurityConfig {
 		ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(exceptionResolver);
 		return http
 			.authorizeHttpRequests(requests -> requests
-				.requestMatchers("/api/auth/me").authenticated()
+				.requestMatchers("/api/auth/me", "/api/cards", "/api/cards/**").authenticated()
 				.anyRequest().permitAll())
 			.oauth2ResourceServer(resourceServer -> resourceServer
 				.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
