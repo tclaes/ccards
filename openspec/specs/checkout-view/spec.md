@@ -6,7 +6,7 @@ Shows a card's barcode full screen so it can be scanned at the till, and keeps t
 ## Requirements
 
 ### Requirement: Full-screen barcode
-The web app SHALL provide a checkout page at `/cards/:id` that shows the card's barcode large on a white frame, the card number readable below it, and the card name. The page SHALL offer a way back to the card overview.
+The web app SHALL provide a checkout page at `/cards/:id` that shows the card's barcode large on a white frame, the card number readable below it, and the card name. The barcode image SHALL be requested with the user's access token, like every other card call. The page SHALL offer a way back to the card overview.
 
 #### Scenario: Barcode is shown
 - **WHEN** the user opens the checkout page of an existing card
@@ -19,6 +19,10 @@ The web app SHALL provide a checkout page at `/cards/:id` that shows the card's 
 #### Scenario: Back to the overview
 - **WHEN** the user selects the back link
 - **THEN** the card overview is shown
+
+#### Scenario: Barcode needs the login
+- **WHEN** the logged-in user opens the checkout page of their card
+- **THEN** the barcode request carries the user's access token and the barcode is shown
 
 ### Requirement: Open from the overview
 Selecting a card tile on the overview SHALL open that card's checkout page.
