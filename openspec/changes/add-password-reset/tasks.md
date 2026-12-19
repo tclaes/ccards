@@ -21,14 +21,14 @@
 
 ## 5. Web pages
 
-- [ ] 5.1 Move `password-rules.ts` to `shared/utils/form` and update `RegisterForm`; verify the register tests still pass
-- [ ] 5.2 Add the `forgot-password` route (`guestGuard`) with `ForgotPasswordPage` and the dumb `ForgotPasswordForm`, and the "Forgot your password?" link on the login page; verify tests cover validation without a request, the request body and the neutral confirmation after 202, and the link on the login page
-- [ ] 5.3 Add the `reset-password` route with `ResetPasswordPage` and the dumb `NewPasswordForm`; verify tests cover the password rule without a request, the request body, the success view linking to `/login`, the invalid-link view on a 400 without field errors and without a token (no toast, no form), and a `password` problem from the API shown at the field
-- [ ] 5.4 Document the pages in the README section "Login in the web app"; verify `npx nx lint web` (including stylelint) passes
+- [x] 5.1 Move `password-rules.ts` to `shared/utils/form` and update `RegisterForm`; verify the register tests still pass
+- [x] 5.2 Add the `forgot-password` route (`guestGuard`) with `ForgotPasswordPage` and the dumb `ForgotPasswordForm`, and the "Forgot your password?" link on the login page; verify tests cover validation without a request, the request body and the neutral confirmation after 202, and the link on the login page
+- [x] 5.3 Add the `reset-password` route with `ResetPasswordPage` and the dumb `NewPasswordForm`; verify tests cover the password rule without a request, the request body, the success view linking to `/login`, the invalid-link view on a 400 without field errors and without a token (no toast, no form), and a `password` problem from the API shown at the field
+- [x] 5.4 Document the pages in the README section "Login in the web app"; verify `npx nx lint web` (including stylelint) passes
 
 ## 6. Integration check
 
-- [ ] 6.1 Run `npx nx affected -t lint test build` and verify it passes for `api`, `api-contract`, `api-client` and `web`
+- [x] 6.1 Run `npx nx affected -t lint test build` and verify it passes for `api`, `api-contract`, `api-client` and `web`
 
 ## Workflow follow-up
 

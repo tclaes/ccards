@@ -152,4 +152,10 @@ describe('LoginPage', () => {
 
     expect(el.querySelector('a[href="/register"]')).not.toBeNull();
   });
+
+  it('links to the password reset', async () => {
+    await setup();
+
+    expect(el.querySelector('a[href="/forgot-password"]')).not.toBeNull();
+  });
 });
