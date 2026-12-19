@@ -1,33 +1,26 @@
 package com.ccards.api.controller;
 
-import java.time.Duration;
-import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.test.util.ReflectionTestUtils;
 
-/** Valid access tokens for API tests that need a logged-in user but are not about logging in. */
+import com.ccards.api.repository.User;
+import com.ccards.api.repository.UserRole;
+import com.ccards.api.repository.UserStatus;
+import com.ccards.api.service.AccessTokenIssuer;
+
+/** Real access tokens for API tests that need a logged-in user but are not about logging in. */
 final class AccessTokens {
 
 	private AccessTokens() {
 	}
 
-	/** An {@code Authorization} header value for the user, signed with the application's own key. */
-	static String bearer(JwtEncoder encoder, UUID userId) {
-		Instant now = Instant.now();
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.issuer("ccards")
-			.subject(userId.toString())
-			.issuedAt(now)
-			.expiresAt(now.plus(Duration.ofMinutes(15)))
-			.build();
-		String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims))
-			.getTokenValue();
-		return "Bearer " + token;
+	/** An {@code Authorization} header value for an active user with this id, issued like a login would. */
+	static String bearer(AccessTokenIssuer issuer, UUID userId) {
+		User user = new User(userId + "@example.com", "unused", UserStatus.ACTIVE, Set.of(UserRole.USER));
+		ReflectionTestUtils.setField(user, "id", userId);
+		return "Bearer " + issuer.issue(user);
 	}
 
 }

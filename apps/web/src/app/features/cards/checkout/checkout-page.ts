@@ -82,8 +82,8 @@ export class CheckoutPage {
 
   /** Loaded through the API client, not a plain image URL, so the request carries the access token. */
   protected readonly barcode = resource({
-    // value() throws while the card is in an error state, so ask hasValue() first.
-    params: () => (this.card.hasValue() ? this.card.value().id : undefined),
+    // Loads alongside the card, not after it: one round trip less at the till.
+    params: () => this.id(),
     loader: ({ params }) =>
       firstValueFrom(
         this.api.getCardBarcode(params, 'svg', undefined, 'body', false, {

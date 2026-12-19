@@ -6,13 +6,16 @@ import { StateMessage } from '@ui';
   selector: 'app-checkout-barcode',
   imports: [StateMessage],
   template: `
-    @if (failed() || imageFailed()) {
-      <app-state-message
-        announce="alert"
-        message="The barcode could not be shown."
-      />
-    } @else if (src()) {
-      <img [src]="src()" [alt]="alt()" (error)="imageFailed.set(true)" />
+    @switch (state()) {
+      @case ('failed') {
+        <app-state-message
+          announce="alert"
+          message="The barcode could not be shown."
+        />
+      }
+      @case ('shown') {
+        <img [src]="src()" [alt]="alt()" (error)="imageFailed.set(true)" />
+      }
     }
     <p class="number">{{ number() }}</p>
   `,
@@ -32,4 +35,8 @@ export class CheckoutBarcode {
 
   protected readonly imageFailed = signal(false);
   protected readonly alt = computed(() => `Barcode of ${this.name()}`);
+  protected readonly state = computed(() => {
+    if (this.failed() || this.imageFailed()) return 'failed';
+    return this.src() ? 'shown' : 'loading';
+  });
 }

@@ -21,13 +21,14 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.ccards.api.service.AccessTokenIssuer;
 
 /**
  * The card write endpoints against the real migrations on a throwaway PostgreSQL.
@@ -45,8 +46,6 @@ class CardApiTests {
 	@ServiceConnection
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
 
-	private static final UUID OWNER = UUID.randomUUID();
-
 	@Autowired
 	private RestTestClient client;
 
@@ -54,12 +53,12 @@ class CardApiTests {
 	private JdbcTemplate jdbc;
 
 	@Autowired
-	private JwtEncoder jwtEncoder;
+	private AccessTokenIssuer tokens;
 
 	/** Every request comes from the same logged-in user; ownership itself is covered by CardOwnershipApiTests. */
 	@BeforeEach
 	void logIn() {
-		client = client.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(jwtEncoder, OWNER)).build();
+		client = client.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(tokens, CardTestData.OWNER)).build();
 	}
 
 	private ResponseSpec create(String body) {
@@ -95,7 +94,7 @@ class CardApiTests {
 
 		assertThat(rows(id)).isEqualTo(1);
 		assertThat(jdbc.queryForObject("select owner_id from loyalty_card where id = ?", UUID.class, UUID.fromString(id)))
-			.isEqualTo(OWNER);
+			.isEqualTo(CardTestData.OWNER);
 	}
 
 	@Test

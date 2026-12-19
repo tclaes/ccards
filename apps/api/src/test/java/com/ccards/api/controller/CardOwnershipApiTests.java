@@ -16,12 +16,13 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.ccards.api.service.AccessTokenIssuer;
 
 /**
  * Two users against the real migrations: each sees and changes only their own cards, and another user's card
@@ -46,7 +47,7 @@ class CardOwnershipApiTests {
 	private JdbcTemplate jdbc;
 
 	@Autowired
-	private JwtEncoder jwtEncoder;
+	private AccessTokenIssuer tokens;
 
 	private RestTestClient alice;
 
@@ -59,16 +60,21 @@ class CardOwnershipApiTests {
 	}
 
 	private RestTestClient as(UUID userId) {
-		return anonymous.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(jwtEncoder, userId)).build();
+		return anonymous.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(tokens, userId)).build();
 	}
 
 	private static String create(RestTestClient user, String name) {
+		return create(user, name, "");
+	}
+
+	/** {@code extraFields} is added to the JSON body as is, for example {@code ,"ownerId":"..."}. */
+	private static String create(RestTestClient user, String name, String extraFields) {
 		Map<?, ?> body = user.post()
 			.uri("/api/cards")
 			.contentType(MediaType.APPLICATION_JSON)
 			.body("""
-					{"name":"%s","store":"Delhaize","cardNumber":"4006381333931","barcodeType":"EAN_13"}"""
-				.formatted(name))
+					{"name":"%s","store":"Delhaize","cardNumber":"4006381333931","barcodeType":"EAN_13"%s}"""
+				.formatted(name, extraFields))
 			.exchange()
 			.expectStatus()
 			.isCreated()
@@ -135,20 +141,7 @@ class CardOwnershipApiTests {
 	void anOwnerInTheBodyIsIgnored() {
 		UUID bobsId = UUID.randomUUID();
 		RestTestClient carol = as(UUID.randomUUID());
-		String id = carol.post()
-			.uri("/api/cards")
-			.contentType(MediaType.APPLICATION_JSON)
-			.body("""
-					{"name":"Mine","store":"Delhaize","cardNumber":"4006381333931","barcodeType":"EAN_13",
-					 "ownerId":"%s"}""".formatted(bobsId))
-			.exchange()
-			.expectStatus()
-			.isCreated()
-			.expectBody(Map.class)
-			.returnResult()
-			.getResponseBody()
-			.get("id")
-			.toString();
+		String id = create(carol, "Mine", ",\"ownerId\":\"%s\"".formatted(bobsId));
 
 		carol.get().uri("/api/cards/{id}", id).exchange().expectStatus().isOk();
 		as(bobsId).get().uri("/api/cards/{id}", id).exchange().expectStatus().isNotFound();
