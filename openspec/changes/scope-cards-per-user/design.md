@@ -26,16 +26,16 @@ See proposal.md for why. Today `SecurityConfig` only protects `/api/auth/me`; ev
 
 The route rule guarantees an authenticated user on every card request, so `CurrentUser` does not handle a missing one: that would be a programming error, not a client error.
 
-### 3. Migration V9: placeholder cards to the earliest user
+### 3. Migration V9: placeholder cards to the earliest active user
 
 ```sql
 update loyalty_card
-set owner_id = (select id from users order by created_at, id limit 1)
+set owner_id = (select id from users where status = 'ACTIVE' order by created_at, id limit 1)
 where owner_id = '00000000-0000-0000-0000-000000000001'
-  and exists (select 1 from users);
+  and exists (select 1 from users where status = 'ACTIVE');
 ```
 
-"First user" is the earliest `created_at` (id as tie-breaker), whatever the status: a pending user still owns the cards once they verify. With no users the statement changes nothing. This is a one-off data move; it is not repeated for cards created later, because after this change no code writes the placeholder any more. `ccards.default-owner-id` is removed from `application.yml`.
+"First user" is the earliest `created_at` among `ACTIVE` users (id as tie-breaker). An unverified sign-up is skipped: anyone can register an address they do not own, so the first account is not necessarily the owner of the cards. With no active user the statement changes nothing. This is a one-off data move; it is not repeated for cards created later, because after this change no code writes the placeholder any more. `ccards.default-owner-id` is removed from `application.yml`.
 
 ### 4. Barcode in the web app: fetch as a blob
 

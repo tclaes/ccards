@@ -180,6 +180,27 @@ describe('CheckoutPage', () => {
     expect(el.querySelector('app-checkout-barcode')).not.toBeNull();
   });
 
+  it('loads the barcode again when a failed load is retried', async () => {
+    pendingRequest().flush(
+      { title: 'Server error', status: 500 },
+      { status: 500, statusText: 'Server Error' },
+    );
+    barcodeRequest().flush(new Blob(), {
+      status: 500,
+      statusText: 'Server Error',
+    });
+    await settle();
+
+    el.querySelector('button')?.click();
+    await settle();
+    pendingRequest().flush(CARD);
+    barcodeRequest().flush(new Blob(['<svg/>'], { type: 'image/svg+xml' }));
+    await settle();
+
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('blob:barcode');
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('registers one use of the card when it is opened', () => {
     const uses = usageRequests();
     expect(uses).toHaveLength(1);

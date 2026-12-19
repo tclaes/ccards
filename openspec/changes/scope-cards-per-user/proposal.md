@@ -9,7 +9,7 @@ Login works (CC-18, CC-20), but the card API is still open: anyone, with or with
 - **BREAKING** Every card endpoint (`/api/cards` and everything below it) needs a valid access token. Without one the API answers `401`, like `/api/auth/me` does today.
 - A new card belongs to the logged-in user (the token's `sub`). The `ccards.default-owner-id` setting is removed.
 - A user only sees and changes their own cards. Listing returns only their cards; reading, changing, using, (un)marking as favorite, deleting or fetching the barcode of another user's card answers `404`, the same as a card that does not exist, so the API does not reveal which ids exist (the issue allows 403 or 404; 404 is chosen for that reason).
-- A Flyway migration gives every existing card that still has the placeholder owner to the first registered user (earliest `created_at`). With no users yet, those cards keep the placeholder owner and nobody sees them.
+- A Flyway migration gives every existing card that still has the placeholder owner to the first registered active user (earliest `created_at`, verified e-mail). With no active user yet, those cards keep the placeholder owner and nobody sees them.
 - The contract marks every card operation with `bearerAuth` and documents the `401` response.
 - The web app's checkout page loads the barcode image through the HTTP client (so the access token is sent) instead of a plain `<img src>`, which cannot send the `Authorization` header.
 - An integration test with two users proves that one user cannot see or change the other's cards.

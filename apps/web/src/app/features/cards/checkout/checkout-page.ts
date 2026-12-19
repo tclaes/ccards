@@ -44,7 +44,7 @@ import { CheckoutBarcode } from './checkout-barcode';
           announce="alert"
           message="We could not load this card."
           actionLabel="Try again"
-          (action)="card.reload()"
+          (action)="retry()"
         />
       }
       @default {
@@ -116,6 +116,12 @@ export class CheckoutPage {
       const id = this.id();
       if (id) untracked(() => this.registerUse(id));
     });
+  }
+
+  /** Both loads failed together when the connection dropped, so a retry repeats both. */
+  protected retry(): void {
+    this.card.reload();
+    this.barcode.reload();
   }
 
   /** Counting a use is secondary: its failure is logged, never shown, and never touches the page. */

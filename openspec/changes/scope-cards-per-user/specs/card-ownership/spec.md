@@ -54,13 +54,13 @@ Reading, updating, deleting, registering a use, marking or unmarking as favorite
 - **WHEN** user B fetches the barcode of a card that user A owns
 - **THEN** the response is 404
 
-### Requirement: Existing cards move to the first user
-A database migration SHALL give every card that still has the placeholder owner `00000000-0000-0000-0000-000000000001` to the user with the earliest `created_at`. When no user exists, the cards SHALL keep the placeholder owner, and no user sees them.
+### Requirement: Existing cards move to the first active user
+A database migration SHALL give every card that still has the placeholder owner `00000000-0000-0000-0000-000000000001` to the `ACTIVE` user with the earliest `created_at`. Unverified users SHALL NOT receive them. When no active user exists, the cards SHALL keep the placeholder owner, and no user sees them.
 
 #### Scenario: Cards created before login existed
-- **WHEN** the migration runs on a database with placeholder-owned cards and two users
-- **THEN** every placeholder-owned card belongs to the earlier-registered user, and cards of other owners are unchanged
+- **WHEN** the migration runs on a database with placeholder-owned cards, an unverified user who registered first, and two active users
+- **THEN** every placeholder-owned card belongs to the earlier-registered active user, and cards of other owners are unchanged
 
-#### Scenario: No users yet
-- **WHEN** the migration runs on a database with placeholder-owned cards and no users
+#### Scenario: No active user yet
+- **WHEN** the migration runs on a database with placeholder-owned cards and only an unverified user
 - **THEN** the migration succeeds and the cards keep the placeholder owner
