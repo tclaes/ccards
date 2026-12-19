@@ -1,5 +1,6 @@
 package com.ccards.api.controller;
 
+import static com.ccards.api.controller.CardTestData.OWNER;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -34,6 +36,7 @@ import com.ccards.api.service.CardService;
 import com.ccards.api.service.ImageFormat;
 
 /** Web layer only: card lookup and rendering are mocked. */
+@WithMockUser(username = CardTestData.OWNER_ID)
 @WebMvcTest(controllers = CardController.class, properties = "spring.datasource.url=jdbc:unused")
 @Import({ GlobalExceptionHandler.class, CardMapperImpl.class, SecurityConfig.class })
 class CardBarcodeControllerTests {
@@ -56,7 +59,7 @@ class CardBarcodeControllerTests {
 	@Test
 	void returnsAPngByDefaultWithCacheHeaders() throws Exception {
 		LoyaltyCard card = cardWithVersion(3);
-		when(service.get(id)).thenReturn(card);
+		when(service.get(id, OWNER)).thenReturn(card);
 		when(barcodes.render(card, ImageFormat.PNG)).thenReturn(IMAGE);
 
 		mvc.perform(get("/api/cards/{id}/barcode", id))
@@ -70,7 +73,7 @@ class CardBarcodeControllerTests {
 	@Test
 	void returnsAnSvgWhenAsked() throws Exception {
 		LoyaltyCard card = cardWithVersion(3);
-		when(service.get(id)).thenReturn(card);
+		when(service.get(id, OWNER)).thenReturn(card);
 		when(barcodes.render(card, ImageFormat.SVG)).thenReturn(IMAGE);
 
 		mvc.perform(get("/api/cards/{id}/barcode", id).param("format", "svg"))
@@ -81,7 +84,7 @@ class CardBarcodeControllerTests {
 
 	@Test
 	void answers304WithoutRenderingWhenTheEtagMatches() throws Exception {
-		when(service.get(id)).thenReturn(cardWithVersion(3));
+		when(service.get(id, OWNER)).thenReturn(cardWithVersion(3));
 
 		mvc.perform(get("/api/cards/{id}/barcode", id).header(HttpHeaders.IF_NONE_MATCH, "\"3-png\""))
 			.andExpect(status().isNotModified())
@@ -93,7 +96,7 @@ class CardBarcodeControllerTests {
 
 	@Test
 	void answers304ForWeakTagsAndTagListsToo() throws Exception {
-		when(service.get(id)).thenReturn(cardWithVersion(3));
+		when(service.get(id, OWNER)).thenReturn(cardWithVersion(3));
 
 		mvc.perform(get("/api/cards/{id}/barcode", id).header(HttpHeaders.IF_NONE_MATCH, "\"1-png\", W/\"3-png\""))
 			.andExpect(status().isNotModified());
@@ -106,7 +109,7 @@ class CardBarcodeControllerTests {
 	@Test
 	void anOldEtagGetsTheNewImageAndANewEtag() throws Exception {
 		LoyaltyCard card = cardWithVersion(4);
-		when(service.get(id)).thenReturn(card);
+		when(service.get(id, OWNER)).thenReturn(card);
 		when(barcodes.render(card, ImageFormat.PNG)).thenReturn(IMAGE);
 
 		mvc.perform(get("/api/cards/{id}/barcode", id).header(HttpHeaders.IF_NONE_MATCH, "\"3-png\""))
@@ -117,7 +120,7 @@ class CardBarcodeControllerTests {
 	@Test
 	void anEtagFromAnotherFormatDoesNotMatch() throws Exception {
 		LoyaltyCard card = cardWithVersion(3);
-		when(service.get(id)).thenReturn(card);
+		when(service.get(id, OWNER)).thenReturn(card);
 		when(barcodes.render(card, ImageFormat.SVG)).thenReturn(IMAGE);
 
 		mvc.perform(get("/api/cards/{id}/barcode", id).param("format", "svg")
@@ -127,7 +130,7 @@ class CardBarcodeControllerTests {
 
 	@Test
 	void unknownCardIs404() throws Exception {
-		when(service.get(id)).thenThrow(new CardNotFoundException(id));
+		when(service.get(id, OWNER)).thenThrow(new CardNotFoundException(id));
 
 		mvc.perform(get("/api/cards/{id}/barcode", id))
 			.andExpect(status().isNotFound())
@@ -137,7 +140,7 @@ class CardBarcodeControllerTests {
 
 	@Test
 	void errorsStayProblemJsonWhenTheClientOnlyAcceptsImages() throws Exception {
-		when(service.get(id)).thenThrow(new CardNotFoundException(id));
+		when(service.get(id, OWNER)).thenThrow(new CardNotFoundException(id));
 
 		mvc.perform(get("/api/cards/{id}/barcode", id).accept(MediaType.IMAGE_PNG))
 			.andExpect(status().isNotFound())
@@ -162,7 +165,7 @@ class CardBarcodeControllerTests {
 	@Test
 	void unrenderableNumberIs422WithoutTheNumber() throws Exception {
 		LoyaltyCard card = cardWithVersion(1);
-		when(service.get(id)).thenReturn(card);
+		when(service.get(id, OWNER)).thenReturn(card);
 		when(barcodes.render(card, ImageFormat.PNG)).thenThrow(new BarcodeNotRenderableException(id, null));
 
 		mvc.perform(get("/api/cards/{id}/barcode", id))

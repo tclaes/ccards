@@ -11,7 +11,10 @@ import com.ccards.api.repository.LoyaltyCard;
 /** Builds stored-looking cards: id and audit timestamps are normally set by JPA. */
 final class CardTestData {
 
-	static final UUID OWNER = UUID.randomUUID();
+	/** The logged-in user in the web-layer tests ({@code @WithMockUser(username = OWNER_ID)}) and the cards' owner. */
+	static final String OWNER_ID = "0b1f8a43-6c2e-4d7a-9f10-2a3b4c5d6e7f";
+
+	static final UUID OWNER = UUID.fromString(OWNER_ID);
 
 	private CardTestData() {
 	}

@@ -36,6 +36,8 @@ class CardSortTests {
 	@ServiceConnection
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
 
+	private static final UUID OWNER = UUID.randomUUID();
+
 	private static final Instant MONDAY = Instant.parse("2026-11-02T10:00:00Z");
 
 	private static final Instant TUESDAY = Instant.parse("2026-11-03T10:00:00Z");
@@ -54,15 +56,15 @@ class CardSortTests {
 		colruyt = store("Colruyt");
 		store("Aldi");
 		// Delhaize three times on Monday, Colruyt once on Tuesday, the others never.
-		repository.recordUse(delhaize, MONDAY);
-		repository.recordUse(delhaize, MONDAY);
-		repository.recordUse(delhaize, MONDAY);
-		repository.recordUse(colruyt, TUESDAY);
+		repository.recordUse(delhaize, OWNER, MONDAY);
+		repository.recordUse(delhaize, OWNER, MONDAY);
+		repository.recordUse(delhaize, OWNER, MONDAY);
+		repository.recordUse(colruyt, OWNER, TUESDAY);
 	}
 
 	private UUID store(String name) {
 		return repository
-			.saveAndFlush(new LoyaltyCard(name, "Store", "1", BarcodeType.CODE_128, UUID.randomUUID()))
+			.saveAndFlush(new LoyaltyCard(name, "Store", "1", BarcodeType.CODE_128, OWNER))
 			.getId();
 	}
 
@@ -92,7 +94,7 @@ class CardSortTests {
 	@Test
 	void aFavoriteComesFirstInEveryOrder() {
 		UUID zeeman = store("Zeeman"); // never used and last by name
-		repository.setFavorite(zeeman, true);
+		repository.setFavorite(zeeman, OWNER, true);
 
 		for (CardSort order : CardSort.values()) {
 			assertThat(names(order)).as(order.name()).startsWith("Zeeman");
@@ -101,8 +103,8 @@ class CardSortTests {
 
 	@Test
 	void theChosenOrderAppliesWithinTheFavorites() {
-		repository.setFavorite(delhaize, true);
-		repository.setFavorite(colruyt, true);
+		repository.setFavorite(delhaize, OWNER, true);
+		repository.setFavorite(colruyt, OWNER, true);
 
 		assertThat(names(CardSort.NAME)).containsExactly("Colruyt", "Delhaize", "Albert Heijn", "Aldi");
 		assertThat(names(CardSort.LAST_USED)).containsExactly("Colruyt", "Delhaize", "Albert Heijn", "Aldi");

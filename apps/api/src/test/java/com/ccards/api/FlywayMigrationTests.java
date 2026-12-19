@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.sql.DataSource;
 
@@ -54,7 +55,7 @@ class FlywayMigrationTests {
 		List<Map<String, Object>> history = jdbc.queryForList(
 			"select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-		assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+		assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
 		assertThat(history).allSatisfy(row -> assertThat(row).containsEntry("success", true));
 	}
 
@@ -76,6 +77,60 @@ class FlywayMigrationTests {
 		migrate(schema, "latest");
 
 		assertThat(jdbc.queryForList("select favorite from " + table, Boolean.class)).containsExactly(false);
+	}
+
+	private static final String PLACEHOLDER_OWNER = "00000000-0000-0000-0000-000000000001";
+
+	@Test
+	void placeholderCardsGoToTheFirstActiveUser() {
+		String schema = "owner_migration";
+		migrate(schema, "8");
+		UUID first = UUID.randomUUID();
+		UUID second = UUID.randomUUID();
+		UUID otherOwner = UUID.randomUUID();
+		insertUser(schema, UUID.randomUUID(), "pending@example.com", "PENDING_VERIFICATION", "2025-12-01T00:00:00Z");
+		insertUser(schema, second, "second@example.com", "ACTIVE", "2026-02-01T00:00:00Z");
+		insertUser(schema, first, "first@example.com", "ACTIVE", "2026-01-01T00:00:00Z");
+		insertCard(schema, "placeholder 1", UUID.fromString(PLACEHOLDER_OWNER));
+		insertCard(schema, "placeholder 2", UUID.fromString(PLACEHOLDER_OWNER));
+		insertCard(schema, "someone else's", otherOwner);
+
+		migrate(schema, "latest");
+
+		assertThat(ownerOf(schema, "placeholder 1")).isEqualTo(first);
+		assertThat(ownerOf(schema, "placeholder 2")).isEqualTo(first);
+		assertThat(ownerOf(schema, "someone else's")).isEqualTo(otherOwner);
+	}
+
+	@Test
+	void placeholderCardsStayWhenThereIsNoActiveUser() {
+		String schema = "owner_migration_no_users";
+		migrate(schema, "8");
+		insertUser(schema, UUID.randomUUID(), "pending@example.com", "PENDING_VERIFICATION", "2026-01-01T00:00:00Z");
+		insertCard(schema, "placeholder", UUID.fromString(PLACEHOLDER_OWNER));
+
+		migrate(schema, "latest");
+
+		assertThat(ownerOf(schema, "placeholder")).isEqualTo(UUID.fromString(PLACEHOLDER_OWNER));
+	}
+
+	private void insertUser(String schema, UUID id, String email, String status, String createdAt) {
+		jdbc.update("""
+				insert into %s.users (id, email, password_hash, status, created_at, updated_at)
+				values (?, ?, 'hash', ?, ?::timestamptz, now())
+				""".formatted(schema), id, email, status, createdAt);
+	}
+
+	private void insertCard(String schema, String name, UUID owner) {
+		jdbc.update("""
+				insert into %s.loyalty_card (id, name, store, card_number, barcode_type, owner_id, created_at, updated_at)
+				values (gen_random_uuid(), ?, 's', '1', 'CODE_128', ?, now(), now())
+				""".formatted(schema), name, owner);
+	}
+
+	private UUID ownerOf(String schema, String name) {
+		return jdbc.queryForObject("select owner_id from %s.loyalty_card where name = ?".formatted(schema), UUID.class,
+				name);
 	}
 
 	/** Migrates a schema of its own, so the one the application uses is left alone. */

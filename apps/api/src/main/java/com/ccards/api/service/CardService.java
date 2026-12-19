@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,7 +19,10 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import tools.jackson.databind.JsonNode;
 
-/** Card reads and writes. Each write is one transaction: it all happens, or nothing does. */
+/**
+ * Card reads and writes for one owner. Every method takes the owner id; a card of another owner behaves like an
+ * unknown id. Each write is one transaction: it all happens, or nothing does.
+ */
 @ConditionalOnProperty("spring.datasource.url") // no database in the default profile, so no cards
 @Service
 @Transactional(readOnly = true)
@@ -32,37 +34,33 @@ public class CardService {
 
 	private final CardPatchReader patchReader;
 
-	private final UUID defaultOwnerId;
-
-	CardService(LoyaltyCardRepository repository, Validator validator, CardPatchReader patchReader,
-			@Value("${ccards.default-owner-id}") UUID defaultOwnerId) {
+	CardService(LoyaltyCardRepository repository, Validator validator, CardPatchReader patchReader) {
 		this.repository = repository;
 		this.validator = validator;
 		this.patchReader = patchReader;
-		this.defaultOwnerId = defaultOwnerId;
 	}
 
-	public Page<LoyaltyCard> list(Pageable pageable) {
-		return repository.findAll(pageable);
+	public Page<LoyaltyCard> list(UUID ownerId, Pageable pageable) {
+		return repository.findAllByOwnerId(ownerId, pageable);
 	}
 
-	public LoyaltyCard get(UUID id) {
-		return find(id);
+	public LoyaltyCard get(UUID id, UUID ownerId) {
+		return find(id, ownerId);
 	}
 
 	@Transactional
-	public LoyaltyCard create(CardData data) {
+	public LoyaltyCard create(CardData data, UUID ownerId) {
 		validate(data);
 		LoyaltyCard card = new LoyaltyCard(data.name(), data.store(), data.cardNumber(), data.barcodeType(),
-				defaultOwnerId);
+				ownerId);
 		card.setColor(data.color());
 		card.setNote(data.note());
 		return repository.saveAndFlush(card);
 	}
 
 	@Transactional
-	public LoyaltyCard patch(UUID id, JsonNode body) {
-		LoyaltyCard card = find(id);
+	public LoyaltyCard patch(UUID id, UUID ownerId, JsonNode body) {
+		LoyaltyCard card = find(id, ownerId);
 		CardPatchReader.Patch patch = patchReader.read(body, toData(card));
 		if (patch.version() != card.getVersion()) {
 			throw new ObjectOptimisticLockingFailureException(LoyaltyCard.class, id);
@@ -75,27 +73,27 @@ public class CardService {
 
 	/** Counts one use of the card. Not an edit: the card's version and updatedAt stay as they are. */
 	@Transactional
-	public void recordUse(UUID id) {
-		if (repository.recordUse(id, Instant.now()) == 0) {
+	public void recordUse(UUID id, UUID ownerId) {
+		if (repository.recordUse(id, ownerId, Instant.now()) == 0) {
 			throw new CardNotFoundException(id);
 		}
 	}
 
 	/** Marks or unmarks a favorite. Not an edit: the card's version and updatedAt stay as they are. */
 	@Transactional
-	public void setFavorite(UUID id, boolean favorite) {
-		if (repository.setFavorite(id, favorite) == 0) {
+	public void setFavorite(UUID id, UUID ownerId, boolean favorite) {
+		if (repository.setFavorite(id, ownerId, favorite) == 0) {
 			throw new CardNotFoundException(id);
 		}
 	}
 
 	@Transactional
-	public void delete(UUID id) {
-		repository.delete(find(id));
+	public void delete(UUID id, UUID ownerId) {
+		repository.delete(find(id, ownerId));
 	}
 
-	private LoyaltyCard find(UUID id) {
-		return repository.findById(id).orElseThrow(() -> new CardNotFoundException(id));
+	private LoyaltyCard find(UUID id, UUID ownerId) {
+		return repository.findByIdAndOwnerId(id, ownerId).orElseThrow(() -> new CardNotFoundException(id));
 	}
 
 	private void validate(CardData data) {
