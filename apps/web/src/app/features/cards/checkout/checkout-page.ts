@@ -53,6 +53,7 @@ import { CheckoutBarcode } from './checkout-barcode';
           <app-checkout-barcode
             [src]="barcodeUrl()"
             [failed]="!!barcode.error()"
+            (retried)="barcode.reload()"
             [number]="shown.cardNumber"
             [name]="shown.name"
           />

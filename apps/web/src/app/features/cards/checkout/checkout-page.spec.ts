@@ -135,6 +135,12 @@ describe('CheckoutPage', () => {
     );
     expect(el.querySelector('.number')?.textContent).toBe('5412345678900');
     expect(TestBed.inject(NotificationService).notifications()).toEqual([]);
+
+    el.querySelector<HTMLButtonElement>('app-checkout-barcode button')?.click();
+    await settle();
+    barcodeRequest().flush(new Blob(['<svg/>'], { type: 'image/svg+xml' }));
+    await settle();
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('blob:barcode');
   });
 
   it('links back to the overview', () => {

@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { StateMessage } from '@ui';
 
 /** A barcode image on a white frame with the card number below it. Dumb: plain inputs. */
@@ -11,6 +11,8 @@ import { StateMessage } from '@ui';
         <app-state-message
           announce="alert"
           message="The barcode could not be shown."
+          actionLabel="Try again"
+          (action)="retry()"
         />
       }
       @case ('shown') {
@@ -32,6 +34,8 @@ export class CheckoutBarcode {
   readonly failed = input(false);
   readonly number = input.required<string>();
   readonly name = input.required<string>();
+  /** The user asked to load the image again. */
+  readonly retried = output();
 
   protected readonly imageFailed = signal(false);
   protected readonly alt = computed(() => `Barcode of ${this.name()}`);
@@ -39,4 +43,9 @@ export class CheckoutBarcode {
     if (this.failed() || this.imageFailed()) return 'failed';
     return this.src() ? 'shown' : 'loading';
   });
+
+  protected retry(): void {
+    this.imageFailed.set(false);
+    this.retried.emit();
+  }
 }

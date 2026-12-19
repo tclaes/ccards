@@ -52,4 +52,4 @@ where owner_id = '00000000-0000-0000-0000-000000000001'
 
 ## Migration Plan
 
-Deploy is local only (no hosting yet, CC-37). Start the API with the `local` profile: Flyway applies V9 on startup. Rollback: revert the code; V9's data change is harmless to the old code (it ignores owners).
+Deploy is local only (no hosting yet, CC-37). Start the API with the `local` profile: Flyway applies V9 on startup. Rollback: revert the code. The old code ignores owners, so it serves every user's cards to anyone again: do not let it serve requests from other people. Cards it creates get the placeholder owner, and V9 does not run again after a re-upgrade; reassign them with the `update` from the README section "Cards per user".

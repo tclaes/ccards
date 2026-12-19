@@ -51,4 +51,17 @@ describe('CheckoutBarcode', () => {
       'could not be shown',
     );
   });
+
+  it('offers a retry after a failure and shows the image again', () => {
+    let retries = 0;
+    fixture.componentInstance.retried.subscribe(() => retries++);
+    el.querySelector('img')?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+
+    el.querySelector('button')?.click();
+    fixture.detectChanges();
+
+    expect(retries).toBe(1);
+    expect(el.querySelector('img')).not.toBeNull();
+  });
 });
