@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -150,14 +151,38 @@ class LoyaltyCardRepositoryTests {
 		repository.save(newCard(BarcodeType.QR_CODE, otherOwner));
 		flushAndClear();
 
-		assertThat(repository.findAllByOwnerId(OWNER))
+		assertThat(repository.findAllByOwnerId(OWNER, Pageable.unpaged()).getContent())
 			.hasSize(1)
 			.allMatch(card -> card.getOwnerId().equals(OWNER));
 	}
 
 	@Test
 	void ownerWithoutCardsGetsAnEmptyList() {
-		assertThat(repository.findAllByOwnerId(UUID.randomUUID())).isEmpty();
+		assertThat(repository.findAllByOwnerId(UUID.randomUUID(), Pageable.unpaged())).isEmpty();
+	}
+
+	@Test
+	void findsACardByIdOnlyForItsOwner() {
+		UUID id = repository.saveAndFlush(newCard(BarcodeType.EAN_13, OWNER)).getId();
+		flushAndClear();
+
+		assertThat(repository.findByIdAndOwnerId(id, OWNER)).isPresent();
+		assertThat(repository.findByIdAndOwnerId(id, UUID.randomUUID())).isEmpty();
+	}
+
+	@Test
+	void anotherOwnerCannotRecordUseOrMarkAFavorite() {
+		UUID id = repository.saveAndFlush(newCard(BarcodeType.EAN_13, OWNER)).getId();
+		flushAndClear();
+		UUID otherOwner = UUID.randomUUID();
+
+		assertThat(repository.recordUse(id, otherOwner, Instant.now())).isZero();
+		assertThat(repository.setFavorite(id, otherOwner, true)).isZero();
+		flushAndClear();
+
+		LoyaltyCard loaded = repository.findById(id).orElseThrow();
+		assertThat(loaded.getUsageCount()).isZero();
+		assertThat(loaded.isFavorite()).isFalse();
 	}
 
 	@Test
@@ -204,8 +229,8 @@ class LoyaltyCardRepositoryTests {
 		flushAndClear();
 		Instant before = Instant.now();
 
-		assertThat(repository.recordUse(id, Instant.now())).isEqualTo(1);
-		assertThat(repository.recordUse(id, Instant.now())).isEqualTo(1);
+		assertThat(repository.recordUse(id, OWNER, Instant.now())).isEqualTo(1);
+		assertThat(repository.recordUse(id, OWNER, Instant.now())).isEqualTo(1);
 		flushAndClear();
 
 		LoyaltyCard loaded = repository.findById(id).orElseThrow();
@@ -215,7 +240,7 @@ class LoyaltyCardRepositoryTests {
 
 	@Test
 	void recordUseOfAnUnknownCardChangesNothing() {
-		assertThat(repository.recordUse(UUID.randomUUID(), Instant.now())).isZero();
+		assertThat(repository.recordUse(UUID.randomUUID(), OWNER, Instant.now())).isZero();
 	}
 
 	@Test
@@ -226,7 +251,7 @@ class LoyaltyCardRepositoryTests {
 		Long version = before.getVersion();
 		Instant updatedAt = before.getUpdatedAt();
 
-		repository.recordUse(id, Instant.now());
+		repository.recordUse(id, OWNER, Instant.now());
 		flushAndClear();
 
 		LoyaltyCard after = repository.findById(id).orElseThrow();
@@ -239,7 +264,7 @@ class LoyaltyCardRepositoryTests {
 		UUID id = repository.saveAndFlush(newCard(BarcodeType.EAN_13, OWNER)).getId();
 		flushAndClear();
 		LoyaltyCard stale = repository.findById(id).orElseThrow(); // loaded while the count was 0
-		repository.recordUse(id, Instant.now());
+		repository.recordUse(id, OWNER, Instant.now());
 
 		stale.setName("Renamed");
 		repository.saveAndFlush(stale);
@@ -264,7 +289,7 @@ class LoyaltyCardRepositoryTests {
 		Long version = before.getVersion();
 		Instant updatedAt = before.getUpdatedAt();
 
-		assertThat(repository.setFavorite(id, true)).isEqualTo(1);
+		assertThat(repository.setFavorite(id, OWNER, true)).isEqualTo(1);
 		flushAndClear();
 
 		LoyaltyCard marked = repository.findById(id).orElseThrow();
@@ -272,7 +297,7 @@ class LoyaltyCardRepositoryTests {
 		assertThat(marked.getVersion()).isEqualTo(version);
 		assertThat(marked.getUpdatedAt()).isEqualTo(updatedAt);
 
-		assertThat(repository.setFavorite(id, false)).isEqualTo(1);
+		assertThat(repository.setFavorite(id, OWNER, false)).isEqualTo(1);
 		flushAndClear();
 
 		assertThat(repository.findById(id).orElseThrow().isFavorite()).isFalse();
@@ -280,7 +305,7 @@ class LoyaltyCardRepositoryTests {
 
 	@Test
 	void setFavoriteOfAnUnknownCardChangesNothing() {
-		assertThat(repository.setFavorite(UUID.randomUUID(), true)).isZero();
+		assertThat(repository.setFavorite(UUID.randomUUID(), OWNER, true)).isZero();
 	}
 
 	@Test
@@ -288,7 +313,7 @@ class LoyaltyCardRepositoryTests {
 		UUID id = repository.saveAndFlush(newCard(BarcodeType.EAN_13, OWNER)).getId();
 		flushAndClear();
 		LoyaltyCard stale = repository.findById(id).orElseThrow(); // loaded while not a favorite
-		repository.setFavorite(id, true);
+		repository.setFavorite(id, OWNER, true);
 
 		stale.setName("Renamed");
 		repository.saveAndFlush(stale);

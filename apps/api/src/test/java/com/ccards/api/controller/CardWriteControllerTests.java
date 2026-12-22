@@ -1,5 +1,6 @@
 package com.ccards.api.controller;
 
+import static com.ccards.api.controller.CardTestData.OWNER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -29,6 +31,7 @@ import com.ccards.api.service.BarcodeService;
 import com.ccards.api.service.CardService;
 import com.ccards.api.service.InvalidPatchException;
 
+@WithMockUser(username = CardTestData.OWNER_ID)
 @WebMvcTest(controllers = CardController.class, properties = "spring.datasource.url=jdbc:unused")
 @Import({ GlobalExceptionHandler.class, CardMapperImpl.class, SecurityConfig.class })
 class CardWriteControllerTests {
@@ -58,7 +61,7 @@ class CardWriteControllerTests {
 
 	@Test
 	void createReturns201WithLocationAndBody() {
-		given(service.create(any())).willReturn(storedCard());
+		given(service.create(any(), eq(OWNER))).willReturn(storedCard());
 
 		assertThat(mvc.post().uri("/api/cards").contentType(MediaType.APPLICATION_JSON).content("""
 				{"name":"Groceries","store":"Delhaize","cardNumber":"4006381333931","barcodeType":"EAN_13"}"""))
@@ -86,7 +89,7 @@ class CardWriteControllerTests {
 
 	@Test
 	void patchReturns200() {
-		given(service.patch(eq(ID), any())).willReturn(storedCard());
+		given(service.patch(eq(ID), eq(OWNER), any())).willReturn(storedCard());
 
 		assertThat(patch("""
 				{"version":0,"name":"Renamed"}""")).hasStatus(200)
@@ -102,14 +105,14 @@ class CardWriteControllerTests {
 
 	@Test
 	void patchOfUnknownCardIs404Problem() {
-		given(service.patch(eq(ID), any())).willThrow(new CardNotFoundException(ID));
+		given(service.patch(eq(ID), eq(OWNER), any())).willThrow(new CardNotFoundException(ID));
 
 		assertThat(patch("{\"version\":0}")).hasStatus(404).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 	}
 
 	@Test
 	void staleVersionIs409ProblemWithoutInternals() {
-		given(service.patch(eq(ID), any())).willThrow(new ObjectOptimisticLockingFailureException(LoyaltyCard.class, ID));
+		given(service.patch(eq(ID), eq(OWNER), any())).willThrow(new ObjectOptimisticLockingFailureException(LoyaltyCard.class, ID));
 
 		assertThat(patch("{\"version\":0}")).hasStatus(409)
 			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -118,7 +121,7 @@ class CardWriteControllerTests {
 
 	@Test
 	void unreadablePatchIs400WithFields() {
-		given(service.patch(eq(ID), any())).willThrow(new InvalidPatchException(Map.of("version", "must be the integer version last read")));
+		given(service.patch(eq(ID), eq(OWNER), any())).willThrow(new InvalidPatchException(Map.of("version", "must be the integer version last read")));
 
 		assertThat(patch("{}")).hasStatus(400)
 			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("version");
@@ -131,7 +134,7 @@ class CardWriteControllerTests {
 
 	@Test
 	void deleteOfUnknownCardIs404Problem() {
-		doThrow(new CardNotFoundException(ID)).when(service).delete(ID);
+		doThrow(new CardNotFoundException(ID)).when(service).delete(ID, OWNER);
 
 		assertThat(mvc.delete().uri("/api/cards/{id}", ID)).hasStatus(404)
 			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
@@ -140,12 +143,12 @@ class CardWriteControllerTests {
 	@Test
 	void usageReturns204WithoutBody() {
 		assertThat(mvc.post().uri("/api/cards/{id}/usage", ID)).hasStatus(204).body().isEmpty();
-		verify(service).recordUse(ID);
+		verify(service).recordUse(ID, OWNER);
 	}
 
 	@Test
 	void usageOfUnknownCardIs404Problem() {
-		doThrow(new CardNotFoundException(ID)).when(service).recordUse(ID);
+		doThrow(new CardNotFoundException(ID)).when(service).recordUse(ID, OWNER);
 
 		assertThat(mvc.post().uri("/api/cards/{id}/usage", ID)).hasStatus(404)
 			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
@@ -160,18 +163,18 @@ class CardWriteControllerTests {
 	@Test
 	void markFavoriteReturns204WithoutBody() {
 		assertThat(mvc.put().uri("/api/cards/{id}/favorite", ID)).hasStatus(204).body().isEmpty();
-		verify(service).setFavorite(ID, true);
+		verify(service).setFavorite(ID, OWNER, true);
 	}
 
 	@Test
 	void unmarkFavoriteReturns204WithoutBody() {
 		assertThat(mvc.delete().uri("/api/cards/{id}/favorite", ID)).hasStatus(204).body().isEmpty();
-		verify(service).setFavorite(ID, false);
+		verify(service).setFavorite(ID, OWNER, false);
 	}
 
 	@Test
 	void favoriteOfUnknownCardIs404Problem() {
-		doThrow(new CardNotFoundException(ID)).when(service).setFavorite(ID, true);
+		doThrow(new CardNotFoundException(ID)).when(service).setFavorite(ID, OWNER, true);
 
 		assertThat(mvc.put().uri("/api/cards/{id}/favorite", ID)).hasStatus(404)
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);

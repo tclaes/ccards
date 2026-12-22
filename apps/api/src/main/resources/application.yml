@@ -53,8 +53,6 @@ management:
         enabled: false
 
 ccards:
-  # Owner of every new card until users exist (CC-16).
-  default-owner-id: 00000000-0000-0000-0000-000000000001
   # Where the web app runs; links in e-mails point here.
   web-base-url: http://localhost:4200
   mail:

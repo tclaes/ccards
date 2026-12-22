@@ -113,11 +113,15 @@ The API SHALL NOT create HTTP sessions or session cookies; every authenticated r
 - **THEN** no response sets a `JSESSIONID` cookie
 
 ### Requirement: Public endpoints stay public
-The authentication endpoints (`register`, `verify-email`, `resend-verification`, `login`, `refresh`, `logout`), the card API, Swagger UI and `/api/health` SHALL keep answering requests without an access token until a later change protects them.
+The authentication endpoints (`register`, `verify-email`, `resend-verification`, `login`, `refresh`, `logout`), Swagger UI and `/api/health` SHALL keep answering requests without an access token. The card API is not public (see `card-ownership`).
+
+#### Scenario: Health without login
+- **WHEN** a client without a token calls `/api/health`
+- **THEN** the response is 200
 
 #### Scenario: Cards without login
 - **WHEN** a client without a token lists cards
-- **THEN** the response is 200
+- **THEN** the response is 401
 
 ### Requirement: Login is part of the API contract
 The OpenAPI contract SHALL describe the four operations, their request and response bodies, the refresh-token cookie and a bearer security scheme required by `GET /api/auth/me`, so the generated backend interfaces and web client expose them.

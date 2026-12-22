@@ -8,7 +8,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ccards.api.generated.api.AuthApi;
@@ -102,9 +101,7 @@ public class AuthController implements AuthApi {
 
 	@Override
 	public ResponseEntity<UserResponse> getCurrentUser() {
-		// The security chain only lets requests with a valid access token reach this method; its subject is the user id.
-		String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-		return ResponseEntity.ok(mapper.toUserResponse(authentication.currentUser(UUID.fromString(userId))));
+		return ResponseEntity.ok(mapper.toUserResponse(authentication.currentUser(CurrentUser.id())));
 	}
 
 	/** The access token goes in the body, the refresh token only in the HttpOnly cookie. */

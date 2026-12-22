@@ -32,6 +32,8 @@ paths:
     get:
       tags: [Cards]
       operationId: listCards
+      security:
+        - bearerAuth: []
       summary: List loyalty cards, one page at a time, favorites first
       parameters:
         - name: page
@@ -71,11 +73,15 @@ paths:
                 $ref: '#/components/schemas/CardPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
       tags: [Cards]
       operationId: createCard
+      security:
+        - bearerAuth: []
       summary: Create a loyalty card
       requestBody:
         required: true
@@ -98,6 +104,8 @@ paths:
                 $ref: '#/components/schemas/Card'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/cards/{id}:
@@ -111,6 +119,8 @@ paths:
     get:
       tags: [Cards]
       operationId: getCard
+      security:
+        - bearerAuth: []
       summary: Get one loyalty card
       responses:
         '200':
@@ -121,6 +131,8 @@ paths:
                 $ref: '#/components/schemas/Card'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -128,6 +140,8 @@ paths:
     patch:
       tags: [Cards]
       operationId: patchCard
+      security:
+        - bearerAuth: []
       summary: Partially update a loyalty card (JSON Merge Patch, RFC 7396)
       description: |
         Fields present in the body are changed, absent fields are kept and
@@ -149,6 +163,8 @@ paths:
                 $ref: '#/components/schemas/Card'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -160,10 +176,14 @@ paths:
     delete:
       tags: [Cards]
       operationId: deleteCard
+      security:
+        - bearerAuth: []
       summary: Delete a loyalty card
       responses:
         '204':
           description: The card was deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -179,6 +199,8 @@ paths:
     get:
       tags: [Cards]
       operationId: getCardBarcode
+      security:
+        - bearerAuth: []
       summary: The card's barcode as an image
       description: |
         Draws the card number as a barcode of the card's `barcodeType`. The
@@ -224,6 +246,8 @@ paths:
           description: The image is unchanged since the `ETag` sent in `If-None-Match`
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -241,6 +265,8 @@ paths:
     post:
       tags: [Cards]
       operationId: registerCardUsage
+      security:
+        - bearerAuth: []
       summary: Register one use of the card
       description: |
         Counts one use (for example the card was shown at the till) and sets
@@ -251,6 +277,8 @@ paths:
           description: The use was registered
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -266,6 +294,8 @@ paths:
     put:
       tags: [Cards]
       operationId: markCardFavorite
+      security:
+        - bearerAuth: []
       summary: Mark the card as a favorite
       description: |
         Favorites come first in the card list. Marking is not an edit:
@@ -276,6 +306,8 @@ paths:
           description: The card is a favorite
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -283,6 +315,8 @@ paths:
     delete:
       tags: [Cards]
       operationId: unmarkCardFavorite
+      security:
+        - bearerAuth: []
       summary: Remove the favorite mark from the card
       description: |
         The card itself is kept. Like marking, this is not an edit, and
@@ -292,6 +326,8 @@ paths:
           description: The card is not a favorite
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
