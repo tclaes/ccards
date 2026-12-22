@@ -414,6 +414,57 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      summary: Send a password reset e-mail
+      description: |
+        Sends a one-time reset link when the address belongs to an `ACTIVE` account;
+        earlier reset links of that account stop working. The answer is the same,
+        and as fast, whether or not the address is registered. A link expires after 1 hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '202':
+          description: Accepted; a mail is sent only to an active account
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      operationId: resetPassword
+      summary: Set a new password with the token from the reset e-mail
+      description: |
+        A valid token sets the new password, can be used only once and revokes all refresh
+        tokens of the user, so no login can be renewed. Access tokens already issued stay
+        valid until they expire (at most 15 minutes).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: The password is changed and every refresh token of the user is revoked
+        '400':
+          description: |
+            The token or password is missing or the password breaks the rules (`errors`
+            names the field), or the token is unknown, expired, already used or replaced
+            by a newer one (the same answer for every reason, without `errors`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /api/auth/login:
     post:
       tags: [Auth]
@@ -630,6 +681,30 @@ components:
             A valid e-mail address of at most 254 characters. Surrounding spaces are
             ignored and letter case does not matter.
           example: tom@example.com
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          description: |
+            A valid e-mail address of at most 254 characters. Surrounding spaces are
+            ignored and letter case does not matter.
+          example: tom@example.com
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          description: The token from the link in the reset e-mail.
+        password:
+          type: string
+          format: password
+          description: |
+            The new password: at least 12 characters and at most 72 bytes, with at least
+            one letter and one digit.
+          writeOnly: true
     LoginRequest:
       type: object
       required: [email, password]

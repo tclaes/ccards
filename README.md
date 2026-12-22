@@ -199,11 +199,29 @@ curl -i -b cookies.txt -c cookies.txt -X POST localhost:8080/api/auth/refresh
 curl -i -b cookies.txt -X POST localhost:8080/api/auth/logout
 ```
 
+### Password reset
+
+A person who forgot their password asks for a one-time link by e-mail and chooses a new password with it (code: `AuthController` -> `PasswordResetService`, mail in `PasswordResetMailer`).
+
+- **`POST /api/auth/forgot-password`** with `{"email": "..."}` answers `202` with an empty body for every well-formed address; a missing or malformed one gives `400` naming `email`. Only an `ACTIVE` account gets a mail; unknown and unverified addresses get nothing. A new request makes earlier links of the account stop working.
+- **The mail** links to `<ccards.web-base-url>/reset-password?token=...` (template `templates/mail/reset-password.html`). Unlike the verification mail it is sent off the request thread (`@Async`, enabled on `ApiApplication`), after the commit, so the answer is as fast for a registered address as for an unknown one. A failed send is logged without the token.
+- **Tokens** work like verification tokens (32 random bytes, only the SHA-256 stored, in `password_reset_token`, `V10`) but expire after 1 hour.
+- **`POST /api/auth/reset-password`** with `{"token": "...", "password": "..."}` answers `204`, stores the new password (same rules as registration) and deletes every refresh token of the user, so every device has to log in again. It also raises the user's `password_version` (`V11`); each refresh token records the version it was issued under and a refresh with an older one is refused, so a login or refresh that races the reset cannot slip a token past the delete. Access tokens already issued stay valid until they expire (at most 15 minutes). An unknown, expired, used or replaced token gives one `400` problem; a missing field or a weak password gives `400` with `errors` naming it, and the token stays usable.
+- `PasswordResetApiTests` (Testcontainers) cover the flow and wait for the asynchronous mail; `PasswordResetServiceTests` cover the token rules with a fixed `Clock`.
+
+```sh
+curl -i -X POST localhost:8080/api/auth/forgot-password -H 'Content-Type: application/json' -d '{"email":"tom@example.com"}'
+# Copy the token from the mail in Mailpit (http://localhost:8025)
+curl -i -X POST localhost:8080/api/auth/reset-password -H 'Content-Type: application/json' \
+  -d '{"token":"<token>","password":"new password 42"}'
+```
+
 ### Login in the web app
 
 The web app (`apps/web`) uses the endpoints above through `core/auth`; there is no API change.
 
 - **Pages:** `/login` and `/register` (`features/account`). Registration ends with a "check your inbox" message; the link in the mail opens `/verify-email`. A refused login shows one message (wrong password and unverified account look the same to the API) with a link to request a new verification mail.
+- **Password reset:** the login page links to `/forgot-password` (behind `guestGuard`), which asks for the address and then shows the same "if an account exists" message for every address. The link in the mail opens `/reset-password` (open, like `/verify-email`), which asks for the new password and then links to `/login`; an invalid or expired link offers to request a new one (`features/account/reset-password`).
 - **Session:** `AuthStore` keeps the access token in a signal, in memory only: nothing goes to web storage, and a reload loses it. On start the app initializer calls `POST /api/auth/refresh`, which the browser answers with the `ccards_refresh` cookie, so a reload keeps you logged in. A 401 there only means "logged out".
 - **Interceptor:** `authInterceptor` adds `Authorization: Bearer ...` to relative `/api/` calls except those under `/api/auth/`. On a 401 it refreshes once and repeats the call; calls that fail together share one refresh, because a refresh token works once. If the refresh fails the session ends and the app goes to `/login?returnUrl=...`. It comes after `errorInterceptor`, so a call that succeeds after a renewal shows no error.
 - **Guards:** the routes under `/cards` need a login (`authGuard`); `/login` and `/register` send a logged-in person to `/cards` (`guestGuard`). `/verify-email` is open. The guards only shape the UI; the API itself refuses card requests without a token.
@@ -280,7 +298,7 @@ The `CI` check must have run at least once before it can be required. To remove 
 - **Cards:** `GET /api/cards?page=&size=&sort=` (one page of cards, `size` 1-100, default 20; `sort` is `name` (default), `lastUsed` (never used last) or `mostUsed`, ties ordered by name, favorites first in every order, anything else a 400) and `GET /api/cards/{id}` (404 problem details for an unknown id). Entities (`LoyaltyCard`) never leave the service: the controller maps them to the generated `Card` DTO with MapStruct (`CardMapper`), which also keeps `ownerId` off the wire.
 - **Favorites:** `PUT /api/cards/{id}/favorite` marks a card and `DELETE /api/cards/{id}/favorite` removes the mark. Both answer 204, also when nothing changes, and 404 for an unknown card. `PATCH` does not accept `favorite`.
 - **Usage:** `POST /api/cards/{id}/usage` counts one use of a card (204, 404 for an unknown card).
-- **Auth:** `POST /api/auth/register` (`201` with `UserResponse`, `400` with the violated fields, `409` for a registered e-mail), `POST /api/auth/verify-email` (`204`, `400` for a missing or unusable token) and `POST /api/auth/resend-verification` (`202`, `400` for a missing or malformed e-mail); see "E-mail verification". `POST /api/auth/login` (`200` with `AccessTokenResponse` and the refresh cookie, `400`, `401`), `POST /api/auth/refresh` (`200`, `401`), `POST /api/auth/logout` (`204`) and `GET /api/auth/me` (`200` with `UserResponse`, `401`; needs the `bearerAuth` scheme); see "Login and tokens". `UserMapper` maps the `User` entity to `UserResponse`, which has no password fields, so the hash cannot leak.
+- **Auth:** `POST /api/auth/register` (`201` with `UserResponse`, `400` with the violated fields, `409` for a registered e-mail), `POST /api/auth/verify-email` (`204`, `400` for a missing or unusable token) and `POST /api/auth/resend-verification` (`202`, `400` for a missing or malformed e-mail); see "E-mail verification". `POST /api/auth/forgot-password` (`202`, `400`) and `POST /api/auth/reset-password` (`204`, `400` for a missing field, a weak password or an unusable token); see "Password reset". `POST /api/auth/login` (`200` with `AccessTokenResponse` and the refresh cookie, `400`, `401`), `POST /api/auth/refresh` (`200`, `401`), `POST /api/auth/logout` (`204`) and `GET /api/auth/me` (`200` with `UserResponse`, `401`; needs the `bearerAuth` scheme); see "Login and tokens". `UserMapper` maps the `User` entity to `UserResponse`, which has no password fields, so the hash cannot leak.
 - **Barcode:** `GET /api/cards/{id}/barcode?format=png|svg` (default `png`) draws the card number as its `barcodeType` (EAN-13, EAN-8, UPC-A, Code 128, QR) with ZXing, in `BarcodeService`. The response has an `ETag` (`"<card version>-<format>"`) and `Cache-Control: no-cache, private`, so a repeat request with `If-None-Match` gets 304 without rendering. An unknown `format` is a 400, an unknown card a 404, and a number its type cannot encode (for example non-ASCII in Code 128) a 422.
 
 ```sh

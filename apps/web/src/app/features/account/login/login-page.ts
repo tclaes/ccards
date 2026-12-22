@@ -32,6 +32,7 @@ function safeReturnUrl(url: string | null): string {
       </p>
     }
     <app-login-form [submitting]="submitting()" (submitted)="logIn($event)" />
+    <p><a routerLink="/forgot-password">Forgot your password?</a></p>
     <p>No account yet? <a routerLink="/register">Register</a></p>
   `,
   styleUrl: './login-page.css',

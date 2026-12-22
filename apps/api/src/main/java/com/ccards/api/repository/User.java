@@ -43,6 +43,10 @@ public class User {
 	@Column(nullable = false)
 	private UserStatus status;
 
+	/** Goes up with every password change; refresh tokens from an older version stop working. */
+	@Column(nullable = false)
+	private int passwordVersion;
+
 	/** Eager: authentication always needs the roles, and there are at most a few. */
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
@@ -74,6 +78,14 @@ public class User {
 	public String getEmail() { return email; }
 
 	public String getPasswordHash() { return passwordHash; }
+
+	/** Sets a new password hash and makes every refresh token issued before it unusable. */
+	public void changePassword(String passwordHash) {
+		this.passwordHash = passwordHash;
+		this.passwordVersion++;
+	}
+
+	public int getPasswordVersion() { return passwordVersion; }
 
 	public UserStatus getStatus() { return status; }
 

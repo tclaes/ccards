@@ -70,6 +70,7 @@ class RefreshTokenRepositoryTests {
 
 		assertThat(loaded.getUser().getId()).isEqualTo(user.getId());
 		assertThat(loaded.getFamilyId()).isEqualTo(family);
+		assertThat(loaded.getPasswordVersion()).isZero();
 		assertThat(loaded.getExpiresAt()).isEqualTo(EXPIRES_AT);
 		assertThat(loaded.getUsedAt()).isEqualTo(EXPIRES_AT.minusSeconds(60));
 		assertThat(loaded.getCreatedAt()).isNotNull();
@@ -96,6 +97,19 @@ class RefreshTokenRepositoryTests {
 		repository.save(new RefreshToken(user, phone, hash('c'), EXPIRES_AT));
 
 		assertThat(repository.deleteByFamilyId(laptop)).isEqualTo(2);
+
+		assertThat(repository.findAll()).extracting(RefreshToken::getTokenHash).containsExactly(hash('c'));
+	}
+
+	@Test
+	void deleteByUserLeavesOtherUsers() {
+		User tom = newUser("tom@example.com");
+		User ann = newUser("ann@example.com");
+		repository.save(new RefreshToken(tom, UUID.randomUUID(), hash('a'), EXPIRES_AT));
+		repository.save(new RefreshToken(tom, UUID.randomUUID(), hash('b'), EXPIRES_AT));
+		repository.save(new RefreshToken(ann, UUID.randomUUID(), hash('c'), EXPIRES_AT));
+
+		assertThat(repository.deleteByUser(tom)).isEqualTo(2);
 
 		assertThat(repository.findAll()).extracting(RefreshToken::getTokenHash).containsExactly(hash('c'));
 	}

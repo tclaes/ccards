@@ -25,6 +25,21 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    path: 'forgot-password',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./features/account/reset-password/forgot-password-page').then(
+        (m) => m.ForgotPasswordPage,
+      ),
+  },
+  {
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./features/account/reset-password/reset-password-page').then(
+        (m) => m.ResetPasswordPage,
+      ),
+  },
+  {
     path: 'cards',
     canActivate: [authGuard],
     children: [
