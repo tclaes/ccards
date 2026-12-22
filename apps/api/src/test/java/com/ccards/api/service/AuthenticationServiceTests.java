@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -26,6 +27,9 @@ import org.springframework.security.authentication.InsufficientAuthenticationExc
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.ccards.api.ratelimit.RateLimit;
+import com.ccards.api.ratelimit.RateLimitExceededException;
+import com.ccards.api.ratelimit.RateLimiter;
 import com.ccards.api.repository.RefreshToken;
 import com.ccards.api.repository.RefreshTokenRepository;
 import com.ccards.api.repository.User;
@@ -47,6 +51,8 @@ class AuthenticationServiceTests {
 	private final UserRepository users = mock(UserRepository.class);
 
 	private final AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
+
+	private final RateLimiter rateLimiter = mock(RateLimiter.class);
 
 	private final AccessTokenIssuer accessTokens = mock(AccessTokenIssuer.class);
 
@@ -80,7 +86,7 @@ class AuthenticationServiceTests {
 	}
 
 	private AuthenticationService serviceAt(Instant now) {
-		return new AuthenticationService(authenticationManager, users, refreshTokens, accessTokens,
+		return new AuthenticationService(authenticationManager, users, refreshTokens, accessTokens, rateLimiter,
 				Clock.fixed(now, ZoneOffset.UTC));
 	}
 
@@ -92,6 +98,7 @@ class AuthenticationServiceTests {
 	void loginIssuesAnAccessTokenAndAStoredRefreshToken() {
 		IssuedTokens tokens = login();
 
+		assertThat(tokens.userId()).isEqualTo(tom.getId());
 		assertThat(tokens.accessToken()).isEqualTo("access-token");
 		assertThat(tokens.accessTokenLifetime()).isEqualTo(Duration.ofMinutes(15));
 		assertThat(tokens.refreshTokenLifetime()).isEqualTo(Duration.ofDays(7));
@@ -120,6 +127,16 @@ class AuthenticationServiceTests {
 		doThrow(new DisabledException("pending")).when(authenticationManager).authenticate(any());
 
 		assertThatThrownBy(() -> login()).isInstanceOf(InvalidCredentialsException.class);
+	}
+
+	@Test
+	void overTheLimitThePasswordIsNotEvenChecked() {
+		doThrow(new RateLimitExceededException(Duration.ofSeconds(90))).when(rateLimiter)
+			.consume(RateLimit.LOGIN_PER_EMAIL, EmailAddresses.rateLimitKey("tom@example.com"));
+
+		assertThatThrownBy(this::login).isInstanceOf(RateLimitExceededException.class);
+
+		verifyNoInteractions(authenticationManager, users);
 	}
 
 	@Test

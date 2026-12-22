@@ -111,7 +111,12 @@ describe('ResetPasswordPage', () => {
       .subscribe();
     http
       .expectOne('/api/auth/login')
-      .flush({ accessToken: 't', tokenType: 'Bearer', expiresIn: 900 });
+      .flush({
+        accessToken: 't',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        userId: 'tom',
+      });
     expect(auth.isLoggedIn()).toBe(true);
 
     await submitWith('new password 42');

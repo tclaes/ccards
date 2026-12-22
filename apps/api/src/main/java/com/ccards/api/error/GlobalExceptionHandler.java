@@ -15,6 +15,7 @@ import com.ccards.api.service.InvalidCredentialsException;
 import com.ccards.api.service.InvalidRefreshTokenException;
 import com.ccards.api.service.InvalidVerificationTokenException;
 import com.ccards.api.service.InvalidResetTokenException;
+import com.ccards.api.ratelimit.RateLimitExceededException;
 import org.springframework.security.core.AuthenticationException;
 import com.ccards.api.service.InvalidPatchException;
 import com.ccards.api.service.UnsupportedFormatException;
@@ -160,6 +161,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
 				"A valid access token is required.");
 		return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+	}
+
+	@ExceptionHandler(RateLimitExceededException.class)
+	protected ResponseEntity<Object> handleRateLimitExceeded(RateLimitExceededException ex, WebRequest request) {
+		// Which limit was hit stays out of the answer.
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+				"Too many attempts. Please wait a while and try again.");
+		HttpHeaders headers = new HttpHeaders();
+		// Whole seconds, rounded up: a retry after exactly this long must succeed.
+		headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfter().plusNanos(999_999_999).toSeconds()));
+		return handleExceptionInternal(ex, problem, headers, HttpStatus.TOO_MANY_REQUESTS, request);
 	}
 
 	@ExceptionHandler(UnsupportedFormatException.class)

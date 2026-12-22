@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +27,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.ccards.api.ratelimit.RateLimit;
+import com.ccards.api.ratelimit.RateLimitExceededException;
+import com.ccards.api.ratelimit.RateLimiter;
 import com.ccards.api.repository.PasswordResetToken;
 import com.ccards.api.repository.PasswordResetTokenRepository;
 import com.ccards.api.repository.RefreshTokenRepository;
@@ -51,6 +56,8 @@ class PasswordResetServiceTests {
 
 	private final RefreshTokenRepository refreshTokens = mock(RefreshTokenRepository.class);
 
+	private final RateLimiter rateLimiter = mock(RateLimiter.class);
+
 	private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
 	private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
@@ -74,7 +81,7 @@ class PasswordResetServiceTests {
 	}
 
 	private PasswordResetService serviceAt(Instant now) {
-		return new PasswordResetService(tokens, users, refreshTokens, encoder, events,
+		return new PasswordResetService(tokens, users, refreshTokens, encoder, events, rateLimiter,
 				Clock.fixed(now, ZoneOffset.UTC), Validation.buildDefaultValidatorFactory().getValidator());
 	}
 
@@ -214,6 +221,17 @@ class PasswordResetServiceTests {
 		assertThatThrownBy(() -> serviceAt(ISSUED_AT).reset(" ", NEW_PASSWORD))
 			.isInstanceOfSatisfying(ConstraintViolationException.class,
 					e -> assertThat(violatedFields(e)).containsExactly("token"));
+	}
+
+	@Test
+	void overTheLimitTheAddressIsNotLookedUpAndNothingIsMailed() {
+		doThrow(new RateLimitExceededException(Duration.ofMinutes(12))).when(rateLimiter)
+			.consume(RateLimit.MAIL_PER_EMAIL, EmailAddresses.rateLimitKey("tom@example.com"));
+
+		assertThatThrownBy(() -> serviceAt(ISSUED_AT).request("tom@example.com"))
+			.isInstanceOf(RateLimitExceededException.class);
+
+		verifyNoInteractions(users, events);
 	}
 
 }

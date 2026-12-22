@@ -1,7 +1,7 @@
 import { HttpContext } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { AuthService } from '@ccards/api-client';
-import type { LoginRequest } from '@ccards/api-client';
+import type { AccessTokenResponse, LoginRequest } from '@ccards/api-client';
 import {
   Observable,
   catchError,
@@ -9,14 +9,15 @@ import {
   finalize,
   firstValueFrom,
   map,
-  mergeMap,
   of,
   shareReplay,
   tap,
-  throwError,
 } from 'rxjs';
 import { SKIP_ERROR_NOTIFICATION } from '../http/error.interceptor';
 import { NotificationService } from '../notification/notification.service';
+
+const ACCOUNT_SWITCHED_MESSAGE =
+  'Someone logged in with another account in this browser, so this tab was logged out. Log in again to continue.';
 
 /** The callers of these calls show their own failures. */
 function ownErrors() {
@@ -51,26 +52,28 @@ function hasLoggedOutMarker(): boolean {
 
 /**
  * The login session of this browser tab. The access token lives in memory only; the
- * refresh token is an HttpOnly cookie that the browser sends to `/api/auth/*` by itself.
+ * refresh token is an HttpOnly cookie that the browser sends to `/api/auth/*` by itself. All tabs
+ * share that cookie, so after a login elsewhere it can belong to another account than this tab.
  */
 @Service()
 export class AuthStore {
   readonly #api = inject(AuthService);
   readonly #notifications = inject(NotificationService);
-  readonly #token = signal<string | undefined>(undefined);
+  readonly #login = signal<AccessTokenResponse | undefined>(undefined);
   #pendingRefresh?: Observable<string>;
   /** Raised by every logout, so a refresh that started before it can tell it is out of date. */
   #session = 0;
 
-  readonly accessToken = this.#token.asReadonly();
-  readonly isLoggedIn = computed(() => this.#token() !== undefined);
+  readonly accessToken = computed(() => this.#login()?.accessToken);
+  readonly userId = computed(() => this.#login()?.userId);
+  readonly isLoggedIn = computed(() => this.#login() !== undefined);
 
   /** Errors (for example a 401 for wrong credentials) go to the caller. */
   login(credentials: LoginRequest): Observable<void> {
     return this.#api.login(credentials, 'body', false, ownErrors()).pipe(
       tap((response) => {
         setLoggedOutMarker(false);
-        this.#token.set(response.accessToken);
+        this.#login.set(response);
       }),
       map(() => undefined),
     );
@@ -78,30 +81,34 @@ export class AuthStore {
 
   /**
    * Exchanges the refresh cookie for a new access token. A refresh token works once, so calls
-   * that arrive while one is on its way share it. A failure ends the session.
+   * that arrive while one is on its way share it. A failure ends the session, and so does a token
+   * for another account: this tab must not carry on as someone else.
    */
   refresh(): Observable<string> {
     if (this.#pendingRefresh) return this.#pendingRefresh;
     // A logout ends the session: a refresh from before it must neither set nor hand out a token.
     const session = this.#session;
     const isCurrent = () => session === this.#session;
+    const userId = this.userId();
     const refresh: Observable<string> = this.#api
       .refreshToken(undefined, 'body', false, ownErrors())
       .pipe(
-        map((response) => response.accessToken),
-        mergeMap((token) =>
-          isCurrent()
-            ? of(token)
-            : throwError(
-                () => new Error('The session ended during the refresh'),
-              ),
-        ),
+        tap((response) => {
+          if (!isCurrent()) {
+            throw new Error('The session ended during the refresh');
+          }
+          if (userId && response.userId !== userId) {
+            this.#notifications.error(ACCOUNT_SWITCHED_MESSAGE);
+            throw new Error('The refresh returned another account');
+          }
+        }),
         tap({
-          next: (token) => this.#token.set(token),
+          next: (response) => this.#login.set(response),
           error: () => {
-            if (isCurrent()) this.#token.set(undefined);
+            if (isCurrent()) this.#login.set(undefined);
           },
         }),
+        map((response) => response.accessToken),
         finalize(() => {
           if (this.#pendingRefresh === refresh)
             this.#pendingRefresh = undefined;
@@ -142,7 +149,7 @@ export class AuthStore {
           );
           return of(undefined);
         }),
-        tap(() => this.#token.set(undefined)),
+        tap(() => this.#login.set(undefined)),
         map(() => undefined),
       );
     });

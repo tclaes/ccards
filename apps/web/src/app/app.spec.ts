@@ -42,7 +42,12 @@ describe('App shell', () => {
       .subscribe();
     TestBed.inject(HttpTestingController)
       .expectOne('/api/auth/login')
-      .flush({ accessToken: 'abc', tokenType: 'Bearer', expiresIn: 900 });
+      .flush({
+        accessToken: 'abc',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        userId: 'tom',
+      });
   }
 
   describe('logged out', () => {

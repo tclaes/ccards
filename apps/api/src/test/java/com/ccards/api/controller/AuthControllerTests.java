@@ -46,7 +46,8 @@ import jakarta.validation.Validation;
 import jakarta.validation.constraints.Size;
 
 @WebMvcTest(controllers = AuthController.class,
-		properties = { "spring.datasource.url=jdbc:unused", "ccards.auth.cookie-secure=true" })
+		properties = { "spring.datasource.url=jdbc:unused", "ccards.auth.cookie-secure=true",
+				"ccards.rate-limits.auth-per-ip.capacity=1000" })
 @Import({ GlobalExceptionHandler.class, UserMapperImpl.class, SecurityConfig.class })
 class AuthControllerTests {
 
@@ -67,7 +68,7 @@ class AuthControllerTests {
 	@MockitoBean
 	private PasswordResetService passwordReset;
 
-	private static final IssuedTokens TOKENS = new IssuedTokens("the-access-token", Duration.ofMinutes(15),
+	private static final IssuedTokens TOKENS = new IssuedTokens(ID, "the-access-token", Duration.ofMinutes(15),
 			"the-refresh-token", Duration.ofDays(7));
 
 	private MockMvcRequestBuilder register(String body) {
@@ -234,7 +235,8 @@ class AuthControllerTests {
 		MvcTestResult result = post("/api/auth/login", LOGIN).exchange();
 
 		assertThat(result).hasStatus(200).bodyJson().convertTo(Map.class).satisfies(body -> assertThat(body)
-			.containsOnlyKeys("accessToken", "tokenType", "expiresIn")
+			.containsOnlyKeys("accessToken", "tokenType", "expiresIn", "userId")
+			.containsEntry("userId", ID.toString())
 			.containsEntry("accessToken", "the-access-token")
 			.containsEntry("tokenType", "Bearer")
 			.containsEntry("expiresIn", 900));

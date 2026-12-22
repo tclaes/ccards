@@ -41,7 +41,8 @@ import jakarta.mail.internet.MimeMessage;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("local")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+		properties = "ccards.rate-limits.auth-per-ip.capacity=1000") // every test calls from the same address
 @AutoConfigureRestTestClient
 class LoginApiTests {
 

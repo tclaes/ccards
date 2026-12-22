@@ -107,7 +107,7 @@ public class AuthController implements AuthApi {
 	/** The access token goes in the body, the refresh token only in the HttpOnly cookie. */
 	private ResponseEntity<AccessTokenResponse> withTokens(IssuedTokens tokens) {
 		AccessTokenResponse body = new AccessTokenResponse(tokens.accessToken(), AccessTokenResponse.TokenTypeEnum.BEARER,
-				Math.toIntExact(tokens.accessTokenLifetime().toSeconds()));
+				Math.toIntExact(tokens.accessTokenLifetime().toSeconds()), tokens.userId());
 		ResponseCookie cookie = RefreshCookie.issue(tokens.refreshToken(), tokens.refreshTokenLifetime(), secureCookie);
 		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).body(body);
 	}

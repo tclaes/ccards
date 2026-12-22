@@ -6,6 +6,11 @@ import com.ccards.api.generated.model.Problem;
 import com.ccards.api.generated.model.ValidationProblem;
 import com.ccards.errortest.ErrorTestController;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.http.HttpHeaders;
+import java.util.UUID;
+import com.ccards.api.controller.AccessTokens;
+import com.ccards.api.service.AccessTokenIssuer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -26,6 +31,14 @@ class ProblemContractTests {
 
 	@Autowired
 	private RestTestClient client;
+
+	/** Every path needs a token unless it is public; these tests are about what comes after that check. */
+	@BeforeEach
+	void logIn(@Autowired AccessTokenIssuer issuer) {
+		client = client.mutate()
+			.defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(issuer, UUID.randomUUID()))
+			.build();
+	}
 
 	@Test
 	void validationErrorMatchesValidationProblemSchema() throws Exception {
