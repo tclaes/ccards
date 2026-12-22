@@ -165,6 +165,24 @@ class AuthenticationServiceTests {
 	}
 
 	@Test
+	void tokenIssuedBeforeAPasswordChangeCannotRefresh() {
+		IssuedTokens tokens = login();
+		tom.changePassword("new-hash");
+
+		assertThatThrownBy(() -> serviceAt(LOGIN_AT).refresh(tokens.refreshToken()))
+			.isInstanceOf(InvalidRefreshTokenException.class);
+		assertThat(stored).isEmpty();
+	}
+
+	@Test
+	void tokenIssuedAfterAPasswordChangeRefreshes() {
+		tom.changePassword("new-hash");
+		IssuedTokens tokens = login();
+
+		assertThat(serviceAt(LOGIN_AT).refresh(tokens.refreshToken()).accessToken()).isEqualTo("access-token");
+	}
+
+	@Test
 	void userThatIsNoLongerActiveCannotRefresh() {
 		IssuedTokens tokens = login();
 		tom.setStatus(UserStatus.PENDING_VERIFICATION);

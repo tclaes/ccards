@@ -88,7 +88,7 @@ public class PasswordResetService {
 			throw new InvalidResetTokenException();
 		}
 		User user = stored.getUser();
-		user.setPasswordHash(passwordEncoder.encode(password));
+		user.changePassword(passwordEncoder.encode(password));
 		tokens.deleteByUser(user);
 		refreshTokens.deleteByUser(user);
 	}

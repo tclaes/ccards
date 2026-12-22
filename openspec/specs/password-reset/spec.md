@@ -79,11 +79,15 @@ The API SHALL accept `POST /api/auth/reset-password` with a `token` and a `passw
 - **THEN** the response is 400 with `errors` naming `token`
 
 ### Requirement: A reset ends every login of the user
-After a successful reset the system SHALL revoke all refresh tokens of the user, so every device has to log in again with the new password.
+After a successful reset the system SHALL revoke all refresh tokens of the user, so every device has to log in again with the new password. A refresh token issued under the password from before the reset SHALL be refused, even if it was issued while the reset ran.
 
 #### Scenario: Refresh after a reset
 - **WHEN** a user who is logged in on a device resets the password, and that device then refreshes its tokens
 - **THEN** the refresh is rejected with 401
+
+#### Scenario: A refresh racing the reset
+- **WHEN** a device refreshes its tokens while the reset of the same user is running, and gets a new refresh token
+- **THEN** that new refresh token is rejected with 401 on its next use
 
 #### Scenario: Other users stay logged in
 - **WHEN** one user resets the password

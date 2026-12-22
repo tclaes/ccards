@@ -70,6 +70,7 @@ class RefreshTokenRepositoryTests {
 
 		assertThat(loaded.getUser().getId()).isEqualTo(user.getId());
 		assertThat(loaded.getFamilyId()).isEqualTo(family);
+		assertThat(loaded.getPasswordVersion()).isZero();
 		assertThat(loaded.getExpiresAt()).isEqualTo(EXPIRES_AT);
 		assertThat(loaded.getUsedAt()).isEqualTo(EXPIRES_AT.minusSeconds(60));
 		assertThat(loaded.getCreatedAt()).isNotNull();

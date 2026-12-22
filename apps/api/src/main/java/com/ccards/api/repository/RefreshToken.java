@@ -42,6 +42,10 @@ public class RefreshToken {
 	/** Set when the token was exchanged; a used token that comes back is a replay. */
 	private Instant usedAt;
 
+	/** The user's password version when the token was issued; see {@link User#changePassword}. */
+	@Column(nullable = false, updatable = false)
+	private int passwordVersion;
+
 	@CreatedDate
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt;
@@ -55,6 +59,7 @@ public class RefreshToken {
 		this.familyId = familyId;
 		this.tokenHash = tokenHash;
 		this.expiresAt = expiresAt;
+		this.passwordVersion = user.getPasswordVersion();
 	}
 
 	public UUID getId() { return id; }
@@ -70,6 +75,8 @@ public class RefreshToken {
 	public Instant getUsedAt() { return usedAt; }
 
 	public void markUsed(Instant at) { this.usedAt = at; }
+
+	public int getPasswordVersion() { return passwordVersion; }
 
 	public Instant getCreatedAt() { return createdAt; }
 

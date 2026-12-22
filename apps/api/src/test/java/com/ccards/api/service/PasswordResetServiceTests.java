@@ -146,6 +146,7 @@ class PasswordResetServiceTests {
 		serviceAt(ISSUED_AT.plusSeconds(60)).reset(token, NEW_PASSWORD);
 
 		assertThat(encoder.matches(NEW_PASSWORD, tom.getPasswordHash())).isTrue();
+		assertThat(tom.getPasswordVersion()).isEqualTo(1);
 		assertThat(stored).isEmpty();
 		verify(refreshTokens).deleteByUser(tom);
 	}

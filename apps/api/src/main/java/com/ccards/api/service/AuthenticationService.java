@@ -80,7 +80,9 @@ public class AuthenticationService {
 			throw new InvalidRefreshTokenException();
 		}
 		User user = stored.getUser();
-		if (user.getStatus() != UserStatus.ACTIVE) {
+		// An older password version means a reset happened since; a refresh racing it may have slipped
+		// a token past the reset's bulk delete, and this is where it stops.
+		if (user.getStatus() != UserStatus.ACTIVE || stored.getPasswordVersion() != user.getPasswordVersion()) {
 			refreshTokens.deleteByFamilyId(stored.getFamilyId());
 			throw new InvalidRefreshTokenException();
 		}
