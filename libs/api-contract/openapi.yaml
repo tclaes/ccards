@@ -442,8 +442,9 @@ paths:
       operationId: resetPassword
       summary: Set a new password with the token from the reset e-mail
       description: |
-        A valid token sets the new password, can be used only once and ends every login
-        of the user: all refresh tokens are revoked.
+        A valid token sets the new password, can be used only once and revokes all refresh
+        tokens of the user, so no login can be renewed. Access tokens already issued stay
+        valid until they expire (at most 15 minutes).
       requestBody:
         required: true
         content:
@@ -452,7 +453,7 @@ paths:
               $ref: '#/components/schemas/ResetPasswordRequest'
       responses:
         '204':
-          description: The password is changed and every login of the user has ended
+          description: The password is changed and every refresh token of the user is revoked
         '400':
           description: |
             The token or password is missing or the password breaks the rules (`errors`

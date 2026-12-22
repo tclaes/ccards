@@ -94,6 +94,8 @@ public class PasswordResetService {
 	}
 
 	private void issueToken(User user) {
+		// Two requests at once would each delete nothing and save a token, leaving two usable links.
+		users.lockById(user.getId());
 		tokens.deleteByUser(user);
 		String token = SecureTokens.newToken();
 		tokens.save(new PasswordResetToken(user, SecureTokens.hash(token), clock.instant().plus(TOKEN_LIFETIME)));

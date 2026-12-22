@@ -2,6 +2,7 @@ import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '@ccards/api-client';
+import { AuthStore } from '@core/auth/auth.store';
 import type { FormProblem } from '@shared/utils/form/form-problem.model';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -40,6 +41,7 @@ import { RESET_VIEW, type ResetView } from './reset-password.model';
 })
 export class ResetPasswordPage {
   readonly #api = inject(AuthService);
+  readonly #auth = inject(AuthStore);
   readonly #notifications = inject(NotificationService);
   readonly #token =
     inject(ActivatedRoute).snapshot.queryParamMap.get('token') ?? '';
@@ -66,6 +68,8 @@ export class ResetPasswordPage {
     } catch (error) {
       return this.#problemsFrom(error);
     }
+    // The reset revoked this browser's login too; end it here so "Go to log in" is not sent on to the cards.
+    if (this.#auth.isLoggedIn()) await firstValueFrom(this.#auth.logout());
     this.#result.set(RESET_VIEW.done);
     return [];
   }

@@ -5,7 +5,7 @@ export function passwordError(password: string): string | undefined {
   if (password.length < MIN_PASSWORD_LENGTH) {
     return `Password needs at least ${MIN_PASSWORD_LENGTH} characters`;
   }
-  if (!/\p{L}/u.test(password) || !/\d/.test(password)) {
+  if (!/\p{L}/u.test(password) || !/\p{Nd}/u.test(password)) {
     return 'Password needs at least one letter and one digit';
   }
   return undefined;

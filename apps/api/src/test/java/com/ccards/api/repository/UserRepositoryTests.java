@@ -170,4 +170,11 @@ class UserRepositoryTests {
 		assertThat(repository.existsByEmailIgnoreCase("nobody@example.com")).isFalse();
 	}
 
+	@Test
+	void lockByIdLocksAnExistingUser() {
+		UUID id = repository.saveAndFlush(newUser("tom@example.com")).getId();
+
+		assertThat(repository.lockById(id)).isEqualTo(id);
+	}
+
 }

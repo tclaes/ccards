@@ -10,6 +10,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { provideApi } from '@ccards/api-client';
+import { AuthStore } from '@core/auth/auth.store';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { NotificationService } from '@core/notification/notification.service';
 import { ResetPasswordPage } from './reset-password-page';
@@ -100,6 +101,30 @@ describe('ResetPasswordPage', () => {
       'Your password is changed',
     );
     expect(el.querySelector('a')?.getAttribute('href')).toBe('/login');
+  });
+
+  it('ends the login in this browser after a reset', async () => {
+    open({ token: 'abc' });
+    const auth = TestBed.inject(AuthStore);
+    auth
+      .login({ email: 'tom@example.com', password: 'old password 42' })
+      .subscribe();
+    http
+      .expectOne('/api/auth/login')
+      .flush({ accessToken: 't', tokenType: 'Bearer', expiresIn: 900 });
+    expect(auth.isLoggedIn()).toBe(true);
+
+    await submitWith('new password 42');
+    await answer(204, null);
+    http
+      .expectOne('/api/auth/logout')
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+
+    expect(auth.isLoggedIn()).toBe(false);
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(
+      'Your password is changed',
+    );
   });
 
   it('explains a refused link without a toast and offers a new one', async () => {
