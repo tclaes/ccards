@@ -134,6 +134,23 @@ describe('BarcodeScanner', () => {
     expect(track.stop).toHaveBeenCalled();
   });
 
+  it('ignores a barcode that is read after cancelling', async () => {
+    stubCamera(async () => stream);
+    let found: (
+      barcodes: { format: string; rawValue: string }[],
+    ) => void = () => undefined;
+    stubBarcodeDetector(() => new Promise((resolve) => (found = resolve)));
+    const el = await open();
+    const dialog = el.querySelector('dialog') as HTMLDialogElement;
+    // In a browser the close event follows later, unlike in the stub.
+    dialog.removeAttribute('open');
+    found([{ format: 'ean_13', rawValue: '4006381333931' }]);
+    await flush();
+    dialog.dispatchEvent(new Event('close'));
+
+    expect(closed).toEqual([undefined]);
+  });
+
   it('turns the camera off when it is allowed after closing', async () => {
     let allow: (stream: MediaStream) => void = () => undefined;
     stubCamera(() => new Promise((resolve) => (allow = resolve)));

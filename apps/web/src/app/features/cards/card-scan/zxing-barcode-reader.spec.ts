@@ -4,6 +4,9 @@ import { createZxingBarcodeReader } from './zxing-barcode-reader';
 
 const SIZE = 400;
 const BAR = '1';
+/** The bars of 4006381333931. */
+const EAN_13_MODULES =
+  '10100011010100111010111101111010001001011001101010100001010000101000010111010010000101100110101';
 
 /** A square frame with black pixels where `isDark` says so; jsdom has no real canvas. */
 function frame(
@@ -17,12 +20,7 @@ function frame(
         data.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3);
     }
   }
-  const context = {
-    getImageData: () => ({ data }),
-    translate: () => undefined,
-    rotate: () => undefined,
-    drawImage: () => undefined,
-  };
+  const context = { getImageData: () => ({ data }) };
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -47,8 +45,7 @@ describe('zxing barcode reader', () => {
     {
       cardNumber: '4006381333931',
       barcodeType: BarcodeType.Ean13,
-      modules:
-        '10100011010100111010111101111010001001011001101010100001010000101000010111010010000101100110101',
+      modules: EAN_13_MODULES,
     },
     {
       cardNumber: '96385074',
@@ -72,6 +69,21 @@ describe('zxing barcode reader', () => {
     const read = createZxingBarcodeReader();
 
     expect(await read(bars(modules))).toEqual({ cardNumber, barcodeType });
+  });
+
+  it.each([480, 1080])('reads an upright card at %i pixels', async (size) => {
+    const top = Math.floor((size - EAN_13_MODULES.length * 3) / 2);
+    const read = createZxingBarcodeReader();
+    const upright = frame(
+      (x, y) =>
+        x > 100 && x < 300 && EAN_13_MODULES[Math.floor((y - top) / 3)] === BAR,
+      size,
+    );
+
+    expect(await read(upright)).toEqual({
+      cardNumber: '4006381333931',
+      barcodeType: BarcodeType.Ean13,
+    });
   });
 
   it('reads a QR code', async () => {

@@ -84,9 +84,13 @@ export class BarcodeScanner {
       if (this.#destroyed) return stopCamera(stream);
       this.stream.set(stream);
 
-      this.scanned = await this.#readUntilFound(await createBarcodeReader());
+      const barcode = await this.#readUntilFound(await createBarcodeReader());
+      const dialog = this.dialog().nativeElement;
+      // Cancelled while the last frame was being read: the close event is still to come.
+      if (!barcode || !dialog.open) return;
+      this.scanned = barcode;
       // Closing first gives the focus back to the button that opened the scanner.
-      if (this.scanned) this.dialog().nativeElement.close();
+      dialog.close();
     } catch (error) {
       console.warn('Could not scan a barcode', error);
       this.#turnCameraOff();

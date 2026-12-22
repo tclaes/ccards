@@ -1,5 +1,12 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CardsService } from '@ccards/api-client';
@@ -102,7 +109,11 @@ export class CardFormPage {
   );
 
   protected readonly confirmingDelete = signal(false);
-  protected readonly scanning = signal(false);
+  /** Off again for another card, so going back in the history does not reopen the camera. */
+  protected readonly scanning = linkedSignal({
+    source: this.id,
+    computation: () => false,
+  });
   protected readonly scanned = signal<ScannedBarcode | undefined>(undefined);
 
   protected readonly card = resource({

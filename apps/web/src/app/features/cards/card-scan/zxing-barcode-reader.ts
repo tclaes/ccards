@@ -9,6 +9,7 @@ import {
   HybridBinarizer,
   MultiFormatOneDReader,
   QRCodeReader,
+  RGBLuminanceSource,
   type Reader,
   type Result,
 } from '@zxing/library';
@@ -29,8 +30,7 @@ const HINTS = new Map<DecodeHintType, unknown>([
 
 /**
  * A reader in plain JavaScript, for browsers without (complete) barcode detection. Import this
- * file dynamically: the decoder is large. The frame must be square, because zxing-js keeps the
- * old width and height when it rotates a frame to look for an upright barcode.
+ * file dynamically: the decoder is large.
  */
 export function createZxingBarcodeReader(): BarcodeReader {
   // Not zxing's MultiFormatReader: it logs a warning for every frame without a barcode.
@@ -38,20 +38,44 @@ export function createZxingBarcodeReader(): BarcodeReader {
   const barDecoder = new MultiFormatOneDReader(HINTS);
 
   return async (frame) => {
-    const source = new HTMLCanvasElementLuminanceSource(frame);
+    const { width, height } = frame;
+    const pixels = new HTMLCanvasElementLuminanceSource(frame).getMatrix();
+    const source = new RGBLuminanceSource(pixels, width, height);
     // One black point per area copes with shadows, one for the whole frame with camera noise.
     const local = new BinaryBitmap(new HybridBinarizer(source));
     const global = new BinaryBitmap(new GlobalHistogramBinarizer(source));
     const result =
       decode(qrDecoder, local) ??
       decode(qrDecoder, global) ??
-      // Last, because it rotates the frame to look for an upright barcode.
-      decode(barDecoder, global);
+      decode(barDecoder, global) ??
+      decode(barDecoder, onItsSide(pixels, width, height));
 
     const barcodeType = result && BARCODE_TYPES.get(result.getBarcodeFormat());
     if (!barcodeType) return undefined;
     return { cardNumber: result.getText(), barcodeType };
   };
+}
+
+/**
+ * The frame with rows and columns swapped, to read a card that is held upright. zxing-js can
+ * rotate a canvas itself, but for some sizes (480x480) it then reads the rows shifted.
+ */
+function onItsSide(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): BinaryBitmap {
+  const swapped = new Uint8ClampedArray(pixels.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      swapped[x * height + y] = pixels[y * width + x];
+    }
+  }
+  return new BinaryBitmap(
+    new GlobalHistogramBinarizer(
+      new RGBLuminanceSource(swapped, height, width),
+    ),
+  );
 }
 
 function decode(decoder: Reader, image: BinaryBitmap): Result | undefined {

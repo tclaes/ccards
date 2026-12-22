@@ -382,6 +382,28 @@ describe('CardFormPage', () => {
       expect(navigate).toHaveBeenCalledWith(['/cards']);
     });
 
+    it('does not reopen the scanner for another card', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await openEdit();
+      fixture.debugElement
+        .query(By.css('app-card-form'))
+        .triggerEventHandler('scanRequested');
+      await settle();
+      expect(
+        fixture.debugElement.query(By.directive(BarcodeScanner)),
+      ).not.toBeNull();
+
+      pathParams.next(convertToParamMap({ id: 'c2' }));
+      await settle();
+      http.expectOne('/api/cards/c2').flush({ ...saved, id: 'c2' });
+      await settle();
+
+      expect(input('Name').value).toBe('Clubkaart');
+      expect(
+        fixture.debugElement.query(By.directive(BarcodeScanner)),
+      ).toBeNull();
+    });
+
     it('sends a scanned number and type as changes', async () => {
       await openEdit();
       fixture.debugElement
