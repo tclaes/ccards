@@ -9,7 +9,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
-import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -139,6 +141,30 @@ class PasswordResetApiTests {
 		assertThat(login(email, NEW_PASSWORD).getStatus().value()).isEqualTo(200);
 		resetPassword(token, "another password 7").expectStatus().isBadRequest()
 			.expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
+	}
+
+	/**
+	 * The outcome of a refresh (or login) that raced the reset: its new token was inserted under the old
+	 * password version after the reset's bulk delete ran. Writing that row directly makes the interleaving
+	 * deterministic; the version check must still refuse it.
+	 */
+	@Test
+	void aTokenThatSlippedPastTheResetIsRefused() throws Exception {
+		String email = newUser(true);
+		resetPassword(requestResetToken(email), NEW_PASSWORD).expectStatus().isNoContent();
+		String raced = "raced-" + UUID.randomUUID();
+		jdbc.update("""
+				insert into refresh_token (id, user_id, family_id, token_hash, expires_at, created_at, password_version)
+				select gen_random_uuid(), id, gen_random_uuid(), ?, now() + interval '1 day', now(), password_version - 1
+				from users where email = ?""", sha256(raced), email);
+
+		assertThat(refresh(raced)).isEqualTo(401);
+		assertThat(refreshTokenOf(login(email, NEW_PASSWORD))).isNotBlank();
+	}
+
+	private static String sha256(String token) throws Exception {
+		byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+		return HexFormat.of().formatHex(digest);
 	}
 
 	@Test
