@@ -44,14 +44,16 @@ import { CheckoutBarcode } from './checkout-barcode';
           announce="alert"
           message="We could not load this card."
           actionLabel="Try again"
-          (action)="card.reload()"
+          (action)="retry()"
         />
       }
       @default {
         @if (card.value(); as shown) {
           <h1>{{ shown.name }}</h1>
           <app-checkout-barcode
-            [src]="'/api/cards/' + shown.id + '/barcode?format=svg'"
+            [src]="barcodeUrl()"
+            [failed]="!!barcode.error()"
+            (retried)="barcode.reload()"
             [number]="shown.cardNumber"
             [name]="shown.name"
           />
@@ -79,6 +81,24 @@ export class CheckoutPage {
       ),
   });
 
+  /** Loaded through the API client, not a plain image URL, so the request carries the access token. */
+  protected readonly barcode = resource({
+    // Loads alongside the card, not after it: one round trip less at the till.
+    params: () => this.id(),
+    loader: ({ params }) =>
+      firstValueFrom(
+        this.api.getCardBarcode(params, 'svg', undefined, 'body', false, {
+          httpHeaderAccept: 'image/svg+xml',
+          context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
+        }),
+      ),
+  });
+
+  protected readonly barcodeUrl = computed(() => {
+    if (!this.barcode.hasValue()) return undefined;
+    return URL.createObjectURL(this.barcode.value());
+  });
+
   protected readonly view = computed(() => {
     if (this.isNotFound()) return 'not-found';
     if (this.card.error()) return 'error';
@@ -87,11 +107,22 @@ export class CheckoutPage {
 
   constructor() {
     keepScreenAwake();
+    // An object URL keeps its image in memory until revoked: free it when it is replaced or the page closes.
+    effect((onCleanup) => {
+      const url = this.barcodeUrl();
+      if (url) onCleanup(() => URL.revokeObjectURL(url));
+    });
     // Once per card id: a retry of the card load must not count as another use.
     effect(() => {
       const id = this.id();
       if (id) untracked(() => this.registerUse(id));
     });
+  }
+
+  /** Both loads failed together when the connection dropped, so a retry repeats both. */
+  protected retry(): void {
+    this.card.reload();
+    this.barcode.reload();
   }
 
   /** Counting a use is secondary: its failure is logged, never shown, and never touches the page. */

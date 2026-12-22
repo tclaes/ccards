@@ -53,7 +53,7 @@ public class CardController implements CardsApi {
 
 	@Override
 	public ResponseEntity<CardPage> listCards(Integer page, Integer size, String sort) {
-		Page<LoyaltyCard> cards = service.list(PageRequest.of(page, size, CardSort.fromParameter(sort).sort()));
+		Page<LoyaltyCard> cards = service.list(CurrentUser.id(), PageRequest.of(page, size, CardSort.fromParameter(sort).sort()));
 		CardPage body = new CardPage(cards.map(mapper::toCard).getContent(), cards.getNumber(), cards.getSize(),
 				cards.getTotalElements(), cards.getTotalPages());
 		return ResponseEntity.ok(body);
@@ -61,13 +61,13 @@ public class CardController implements CardsApi {
 
 	@Override
 	public ResponseEntity<Card> getCard(UUID id) {
-		return ResponseEntity.ok(mapper.toCard(service.get(id)));
+		return ResponseEntity.ok(mapper.toCard(service.get(id, CurrentUser.id())));
 	}
 
 	@Override
 	public ResponseEntity<Resource> getCardBarcode(UUID id, String format, String ifNoneMatch) {
 		ImageFormat imageFormat = ImageFormat.fromParameter(format);
-		LoyaltyCard card = service.get(id);
+		LoyaltyCard card = service.get(id, CurrentUser.id());
 		// Any change to the image goes through an update, which raises the version.
 		String etag = "\"" + card.getVersion() + "-" + imageFormat.parameterValue() + "\"";
 		if (matches(ifNoneMatch, etag)) {
@@ -96,37 +96,37 @@ public class CardController implements CardsApi {
 	@Override
 	public ResponseEntity<Card> createCard(CardInput input) {
 		LoyaltyCard card = service.create(new CardData(input.getName(), input.getStore(), input.getCardNumber(),
-				BarcodeType.valueOf(input.getBarcodeType().name()), input.getColor(), input.getNote()));
+				BarcodeType.valueOf(input.getBarcodeType().name()), input.getColor(), input.getNote()), CurrentUser.id());
 		URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").build(card.getId());
 		return ResponseEntity.created(location).body(mapper.toCard(card));
 	}
 
 	@Override
 	public ResponseEntity<Card> patchCard(UUID id, JsonNode cardPatch) {
-		return ResponseEntity.ok(mapper.toCard(service.patch(id, cardPatch)));
+		return ResponseEntity.ok(mapper.toCard(service.patch(id, CurrentUser.id(), cardPatch)));
 	}
 
 	@Override
 	public ResponseEntity<Void> registerCardUsage(UUID id) {
-		service.recordUse(id);
+		service.recordUse(id, CurrentUser.id());
 		return ResponseEntity.noContent().build();
 	}
 
 	@Override
 	public ResponseEntity<Void> markCardFavorite(UUID id) {
-		service.setFavorite(id, true);
+		service.setFavorite(id, CurrentUser.id(), true);
 		return ResponseEntity.noContent().build();
 	}
 
 	@Override
 	public ResponseEntity<Void> unmarkCardFavorite(UUID id) {
-		service.setFavorite(id, false);
+		service.setFavorite(id, CurrentUser.id(), false);
 		return ResponseEntity.noContent().build();
 	}
 
 	@Override
 	public ResponseEntity<Void> deleteCard(UUID id) {
-		service.delete(id);
+		service.delete(id, CurrentUser.id());
 		return ResponseEntity.noContent().build();
 	}
 

@@ -6,7 +6,7 @@ Lets clients create, partially update and delete loyalty cards over HTTP, and pr
 ## Requirements
 
 ### Requirement: Create a card
-The API SHALL accept `POST /api/cards` with `name`, `store`, `cardNumber`, `barcodeType` and optional `color` and `note`, store the card and respond 201 with the stored card (including `id` and `version`) and a `Location` header pointing to `/api/cards/{id}`.
+The API SHALL accept `POST /api/cards` with `name`, `store`, `cardNumber`, `barcodeType` and optional `color` and `note`, store the card with the logged-in user as owner and respond 201 with the stored card (including `id` and `version`) and a `Location` header pointing to `/api/cards/{id}`.
 
 #### Scenario: Valid card
 - **WHEN** a client posts a card with all required fields and a valid number for its barcode type
@@ -22,7 +22,7 @@ The API SHALL accept `POST /api/cards` with `name`, `store`, `cardNumber`, `barc
 
 #### Scenario: Owner cannot be chosen by the client
 - **WHEN** a client includes an `ownerId` in the request body
-- **THEN** the field is ignored and the card is stored with the server-assigned owner
+- **THEN** the field is ignored and the card is stored with the logged-in user as owner
 
 ### Requirement: Partially update a card
 The API SHALL accept `PATCH /api/cards/{id}` with content type `application/merge-patch+json` (RFC 7396) and a `version`. Fields present in the body are changed, absent fields are kept, and a `null` clears an optional field (`color`, `note`). The API SHALL respond 200 with the updated card and its new `version`.

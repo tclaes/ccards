@@ -215,11 +215,12 @@ class LoginApiTests {
 	}
 
 	@Test
-	void cardsStayOpenAndNoSessionCookieIsEverSet() {
+	void noSessionCookieIsEverSet() {
 		String email = newUser(true);
 		EntityExchangeResult<Map> login = login(email, PASSWORD);
 
-		EntityExchangeResult<String> cards = client.get().uri("/api/cards").exchange().expectBody(String.class)
+		EntityExchangeResult<String> cards = client.get().uri("/api/cards")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessTokenOf(login)).exchange().expectBody(String.class)
 			.returnResult();
 		EntityExchangeResult<Map> me = me(accessTokenOf(login));
 
