@@ -32,7 +32,7 @@ The service SHALL expose no management or monitoring endpoints over HTTP other t
 
 #### Scenario: Other management endpoints are not reachable
 - **WHEN** a client requests a management path other than health on a running service (for example `/api/env`, `/api/beans` or `/actuator/env`)
-- **THEN** the response has status 404 and contains no configuration or environment data
+- **THEN** the response has status 401 without an access token and 404 with one, and contains no configuration or environment data
 
 ### Requirement: Test command verifies the service
 `nx test api` SHALL run the backend's automated tests and exit with status 0 when they pass. The tests SHALL include a check that the application starts and the health endpoint returns `{"status":"UP"}`.

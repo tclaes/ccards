@@ -10,11 +10,11 @@ Defines how the ccards API reports failures and how the web app shows them to th
 Every failed request to the API (any 4xx or 5xx produced by the application) SHALL be answered with content type `application/problem+json` and a body containing `title`, `status`, `detail` and `instance`, where `status` equals the HTTP status code of the response. `type` is omitted while no specific problem type is defined, which RFC 9457 defines as `about:blank`.
 
 #### Scenario: Unknown resource path
-- **WHEN** a client requests an API path that does not exist
+- **WHEN** a client with a valid access token requests an API path that does not exist
 - **THEN** the response is 404 with content type `application/problem+json` and a body whose `status` is 404
 
 #### Scenario: Method not allowed
-- **WHEN** a client calls an existing path with an unsupported HTTP method
+- **WHEN** a client with a valid access token calls an existing path with an unsupported HTTP method
 - **THEN** the response is 405 with content type `application/problem+json`
 
 #### Scenario: Malformed request body
