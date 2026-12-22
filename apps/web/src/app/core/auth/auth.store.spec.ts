@@ -30,8 +30,9 @@ describe('AuthStore', () => {
     localStorage.clear();
   });
 
-  const tokens = (accessToken: string) => ({
+  const tokens = (accessToken: string, userId = 'tom') => ({
     accessToken,
+    userId,
     tokenType: 'Bearer',
     expiresIn: 900,
   });
@@ -103,6 +104,40 @@ describe('AuthStore', () => {
     http.expectOne('/api/auth/refresh').flush({}, unauthorized);
 
     expect(store.isLoggedIn()).toBe(false);
+  });
+
+  it('ends the session when the refresh returns another account', () => {
+    store.login({ email: 'tom@example.com', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(tokens('abc'));
+
+    const received: string[] = [];
+    let failed = false;
+    store.refresh().subscribe({
+      next: (token) => received.push(token),
+      error: () => (failed = true),
+    });
+    http.expectOne('/api/auth/refresh').flush(tokens('of-ann', 'ann'));
+
+    expect(received).toEqual([]);
+    expect(failed).toBe(true);
+    expect(store.isLoggedIn()).toBe(false);
+    expect(
+      TestBed.inject(NotificationService).notifications()[0].message,
+    ).toContain('another account');
+  });
+
+  it('can log in as another account after that', () => {
+    store.login({ email: 'tom@example.com', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(tokens('abc'));
+    store.refresh().subscribe({ error: () => undefined });
+    http.expectOne('/api/auth/refresh').flush(tokens('of-ann', 'ann'));
+
+    store.login({ email: 'ann@example.com', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(tokens('new', 'ann'));
+    store.refresh().subscribe();
+    http.expectOne('/api/auth/refresh').flush(tokens('renewed', 'ann'));
+
+    expect(store.accessToken()).toBe('renewed');
   });
 
   it('restores the session from the refresh cookie', async () => {

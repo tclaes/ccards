@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -22,7 +23,8 @@ import jakarta.mail.internet.MimeMessage;
 
 /**
  * Sends the verification e-mail once the transaction that issued the token has committed, so a token
- * that was rolled back is never mailed. A failed send is logged and not retried: the user can ask for
+ * that was rolled back is never mailed. It does so on another thread: asking for a new link must not take
+ * longer for an address that has an account. A failed send is logged and not retried: the user can ask for
  * a new link.
  */
 @ConditionalOnProperty("spring.datasource.url") // tokens only exist with a database
@@ -49,8 +51,9 @@ public class VerificationMailer {
 		this.webBaseUrl = webBaseUrl;
 	}
 
+	@Async
 	@TransactionalEventListener
-	void send(VerificationTokenIssued event) {
+	public void send(VerificationTokenIssued event) {
 		try {
 			mailSender.send(message(event));
 		}

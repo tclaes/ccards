@@ -1,12 +1,19 @@
 package com.ccards.api;
 
+import java.util.List;
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.client.RestTestClient;
+
+import com.ccards.api.controller.AccessTokens;
+import com.ccards.api.service.AccessTokenIssuer;
 
 /**
  * Starts the whole application on a random port (so it does not clash with a
@@ -30,10 +37,12 @@ class HealthEndpointTests {
 	}
 
 	@Test
-	void otherManagementEndpointsAreNotExposed() {
-		client.get().uri("/api").exchange().expectStatus().isNotFound();
-		client.get().uri("/api/env").exchange().expectStatus().isNotFound();
-		client.get().uri("/actuator/env").exchange().expectStatus().isNotFound();
+	void otherManagementEndpointsAreNotExposed(@Autowired AccessTokenIssuer issuer) {
+		String token = AccessTokens.bearer(issuer, UUID.randomUUID());
+		for (String path : List.of("/api", "/api/env", "/actuator/env")) {
+			client.get().uri(path).exchange().expectStatus().isUnauthorized();
+			client.get().uri(path).header(HttpHeaders.AUTHORIZATION, token).exchange().expectStatus().isNotFound();
+		}
 	}
 
 }

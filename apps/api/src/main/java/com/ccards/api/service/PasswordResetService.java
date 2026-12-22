@@ -10,6 +10,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ccards.api.ratelimit.RateLimit;
+import com.ccards.api.ratelimit.RateLimiter;
 import com.ccards.api.repository.PasswordResetToken;
 import com.ccards.api.repository.PasswordResetTokenRepository;
 import com.ccards.api.repository.RefreshTokenRepository;
@@ -46,18 +48,21 @@ public class PasswordResetService {
 
 	private final ApplicationEventPublisher events;
 
+	private final RateLimiter rateLimiter;
+
 	private final Clock clock;
 
 	private final Validator validator;
 
 	PasswordResetService(PasswordResetTokenRepository tokens, UserRepository users,
 			RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder, ApplicationEventPublisher events,
-			Clock clock, Validator validator) {
+			RateLimiter rateLimiter, Clock clock, Validator validator) {
 		this.tokens = tokens;
 		this.users = users;
 		this.refreshTokens = refreshTokens;
 		this.passwordEncoder = passwordEncoder;
 		this.events = events;
+		this.rateLimiter = rateLimiter;
 		this.clock = clock;
 		this.validator = validator;
 	}
@@ -70,6 +75,7 @@ public class PasswordResetService {
 	public void request(String email) {
 		EmailInput input = new EmailInput(EmailAddresses.normalise(email));
 		validate(input);
+		rateLimiter.consume(RateLimit.MAIL_PER_EMAIL, EmailAddresses.rateLimitKey(email));
 		users.findByEmailIgnoreCase(input.email())
 			.filter(user -> user.getStatus() == UserStatus.ACTIVE)
 			.ifPresent(this::issueToken);

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +25,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
+import com.ccards.api.ratelimit.RateLimit;
+import com.ccards.api.ratelimit.RateLimitExceededException;
+import com.ccards.api.ratelimit.RateLimiter;
 import com.ccards.api.repository.EmailVerificationToken;
 import com.ccards.api.repository.EmailVerificationTokenRepository;
 import com.ccards.api.repository.User;
@@ -44,6 +49,8 @@ class EmailVerificationServiceTests {
 
 	private final UserRepository users = mock(UserRepository.class);
 
+	private final RateLimiter rateLimiter = mock(RateLimiter.class);
+
 	private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
 	private final User tom = new User("tom@example.com", "h", UserStatus.PENDING_VERIFICATION, Set.of(UserRole.USER));
@@ -64,7 +71,7 @@ class EmailVerificationServiceTests {
 	}
 
 	private EmailVerificationService serviceAt(Instant now) {
-		return new EmailVerificationService(tokens, users, events, Clock.fixed(now, ZoneOffset.UTC),
+		return new EmailVerificationService(tokens, users, events, rateLimiter, Clock.fixed(now, ZoneOffset.UTC),
 				Validation.buildDefaultValidatorFactory().getValidator());
 	}
 
@@ -187,6 +194,17 @@ class EmailVerificationServiceTests {
 		assertThatThrownBy(() -> serviceAt(ISSUED_AT).resend("not-an-email"))
 			.isInstanceOfSatisfying(ConstraintViolationException.class, e -> assertThat(e.getConstraintViolations())
 				.extracting(v -> v.getPropertyPath().toString()).containsExactly("email"));
+	}
+
+	@Test
+	void overTheLimitTheAddressIsNotLookedUpAndNothingIsMailed() {
+		doThrow(new RateLimitExceededException(Duration.ofMinutes(12))).when(rateLimiter)
+			.consume(RateLimit.MAIL_PER_EMAIL, EmailAddresses.rateLimitKey("tom@example.com"));
+
+		assertThatThrownBy(() -> serviceAt(ISSUED_AT).resend("tom@example.com"))
+			.isInstanceOf(RateLimitExceededException.class);
+
+		verifyNoInteractions(users, events);
 	}
 
 }

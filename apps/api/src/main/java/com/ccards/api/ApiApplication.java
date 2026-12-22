@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
 
 @SpringBootApplication
-@EnableAsync // the password reset mail is sent off the request thread
+@EnableAsync // mails are sent off the request thread
 public class ApiApplication {
 
 	public static void main(String[] args) {

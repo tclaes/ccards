@@ -1,25 +1,16 @@
 package com.ccards.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.after;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,8 +29,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import jakarta.mail.Session;
-import jakarta.mail.internet.MimeMessage;
 
 /**
  * Password reset over HTTP against the real migrations on a throwaway PostgreSQL. Skipped without Docker.
@@ -47,15 +36,14 @@ import jakarta.mail.internet.MimeMessage;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("local")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+		properties = "ccards.rate-limits.auth-per-ip.capacity=1000") // every test calls from the same address
 @AutoConfigureRestTestClient
 class PasswordResetApiTests {
 
 	private static final String PASSWORD = "correct horse 42";
 
 	private static final String NEW_PASSWORD = "new password 42";
-
-	private static final long MAIL_WAIT_MS = 5000;
 
 	@Container
 	@ServiceConnection
@@ -70,9 +58,11 @@ class PasswordResetApiTests {
 	@MockitoBean
 	private JavaMailSender mailSender;
 
+	private MailInbox inbox;
+
 	@BeforeEach
-	void mailSenderBuildsRealMessages() {
-		given(mailSender.createMimeMessage()).willAnswer(call -> new MimeMessage((Session) null));
+	void collectMails() {
+		inbox = new MailInbox(mailSender);
 	}
 
 	/** A registered user, active unless told otherwise; verification is covered by AuthApiTests. */
@@ -99,16 +89,8 @@ class PasswordResetApiTests {
 
 	/** Asks for a reset, waits for the mail to this address and returns the token from its link. */
 	private String requestResetToken(String email) throws Exception {
-		clearInvocations(mailSender);
 		forgotPassword(email).expectStatus().isAccepted();
-		ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
-		verify(mailSender, timeout(MAIL_WAIT_MS)).send(sent.capture());
-		MimeMessage message = sent.getValue();
-		assertThat(message.getAllRecipients()[0].toString()).isEqualTo(email.toLowerCase());
-		Matcher link = Pattern.compile("reset-password\\?token=([A-Za-z0-9_-]+)")
-			.matcher((String) message.getContent());
-		assertThat(link.find()).isTrue();
-		return link.group(1);
+		return inbox.awaitToken(email.toLowerCase(), MailInbox.RESET);
 	}
 
 	private EntityExchangeResult<Map> login(String email, String password) {
@@ -191,15 +173,16 @@ class PasswordResetApiTests {
 	}
 
 	@Test
-	void unknownAndUnverifiedAddressesGetTheSame202AndNoMail() {
+	void unknownAndUnverifiedAddressesGetTheSame202AndNoMail() throws Exception {
 		String pending = newUser(false);
-		clearInvocations(mailSender); // forget the verification mail
+		String unknown = "nobody-" + UUID.randomUUID() + "@example.com";
 
-		forgotPassword("nobody-" + UUID.randomUUID() + "@example.com").expectStatus().isAccepted()
+		forgotPassword(unknown).expectStatus().isAccepted()
 			.expectBody().isEmpty();
 		forgotPassword(pending).expectStatus().isAccepted().expectBody().isEmpty();
 
-		verify(mailSender, after(1000).never()).send(any(MimeMessage.class));
+		inbox.assertNoMail(unknown, MailInbox.RESET);
+		inbox.assertNoMail(pending, MailInbox.RESET);
 	}
 
 	@Test
