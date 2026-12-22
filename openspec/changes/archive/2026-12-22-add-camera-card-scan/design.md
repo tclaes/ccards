@@ -26,7 +26,7 @@ Browser support decides the approach. `BarcodeDetector` is on by default in Chro
 
 **Call zxing's QR and bar decoders directly, not its `MultiFormatReader`.** In this version `MultiFormatReader` logs a warning with a stack trace for every frame without a barcode. Calling the two decoders also allows two attempts for QR codes: with a local black point (shadows) and with a global one (camera noise). A noisy QR code in the browser test was only readable with the second.
 
-**Read a centred square of the video.** Each frame is copied to a square canvas as large as the video's short side, and the dialog shows the same square (`aspect-ratio: 1`, `object-fit: cover`). What the user sees is what is read. It also makes barcodes that are held upright readable: zxing-js rotates the frame for a second attempt but keeps the old width and height, which only works for a square.
+**Read a centred square of the video.** Each frame is copied to a square canvas as large as the video's short side, and the dialog shows the same square (`aspect-ratio: 1`, `object-fit: cover`). What the user sees is what is read. For a card that is held upright, the bar decoder gets a second attempt on the frame with rows and columns swapped; zxing-js can rotate a canvas itself, but for some sizes (480x480) it then reads the rows shifted.
 
 **The scanner exists only while it is open.** The page renders `<app-barcode-scanner>` inside an `@if`; creating it starts the camera, destroying it stops the camera. Its one output, `closed`, carries the barcode or nothing. It closes the native dialog before it emits, so the browser returns focus to the button.
 
