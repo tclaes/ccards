@@ -228,6 +228,14 @@ The web app (`apps/web`) uses the endpoints above through `core/auth`; there is 
 - **Barcode image:** the checkout page fetches the barcode through the API client as a blob and shows it from an object URL, because a plain `<img src>` cannot send the `Authorization` header.
 - **Local development:** the cookie is `Secure` unless `ccards.auth.cookie-secure` is false, which the `local` profile sets, so run the API with that profile; `nx serve web` proxies `/api` to it.
 
+## Scanning a card with the camera
+
+"Scan barcode" on the card form (`features/cards/card-scan`) reads the card number and barcode type with the camera and fills them in; saving stays a separate step.
+
+- **Decoders:** the browser's `BarcodeDetector` is used only when it knows all five card types (Chrome on Android). Every other browser, including iOS Safari, gets [zxing-js](https://github.com/zxing-js/library), which is downloaded the first time someone scans there.
+- **Privacy:** frames are read on the device and never sent or stored. The camera turns off when the dialog closes.
+- **HTTPS only:** browsers give a page the camera only on `https://` or `http://localhost`. To try it on a phone, serve the app over HTTPS (for example through a tunnel); on `http://<your-ip>:4200` the dialog says that no camera is available. If the app ever sends a `Permissions-Policy` header, it must allow `camera=(self)`.
+
 ## Card write API
 
 `POST /api/cards`, `PATCH /api/cards/{id}` and `DELETE /api/cards/{id}` (contract: `libs/api-contract/openapi.yaml`, code: `CardController` -> `CardService`).

@@ -1,0 +1,29 @@
+:host {
+  display: contents;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+h1 {
+  font-size: var(--font-size-lg);
+  margin-bottom: var(--space-3);
+}
+
+/* The square that is read: the scanner crops each frame the same way. */
+video {
+  aspect-ratio: 1;
+  background: var(--color-control-surface);
+  border-radius: var(--radius-lg);
+  display: block;
+  /* Not wider than half the height, so a phone in landscape still shows the button. */
+  inline-size: min(100%, 50dvh);
+  margin: 0 auto var(--space-3);
+  object-fit: cover;
+}
+
+button {
+  display: block;
+  margin-inline-start: auto;
+}

@@ -10,12 +10,19 @@ import { RouterLink } from '@angular/router';
 import { requiredText } from '@shared/utils/form/required-text';
 import { InputField, SelectField, TextareaField } from '@ui';
 import type { FormProblem } from '@shared/utils/form/form-problem.model';
+import type { ScannedBarcode } from '../card-scan/card-scan.model';
 import { cardNumberError } from './card-number';
 import {
   BARCODE_TYPE_OPTIONS,
   type CardFormValue,
   EMPTY_CARD_FORM,
 } from './card-form.model';
+
+/** What the form's values are derived from. */
+interface CardFormSource {
+  value: CardFormValue;
+  scanned: ScannedBarcode | undefined;
+}
 
 function formField(name: string | undefined): keyof CardFormValue | undefined {
   return name !== undefined && name in EMPTY_CARD_FORM
@@ -49,6 +56,14 @@ function formField(name: string | undefined): keyof CardFormValue | undefined {
       <app-input-field label="Name" [field]="form.name" />
 
       <app-input-field label="Store" [field]="form.store" />
+
+      <button
+        type="button"
+        class="secondary outline"
+        (click)="scanRequested.emit()"
+      >
+        Scan barcode
+      </button>
 
       <app-select-field
         label="Barcode type"
@@ -87,17 +102,26 @@ function formField(name: string | undefined): keyof CardFormValue | undefined {
 export class CardForm {
   /** The values to start from; a new value resets the form. */
   readonly value = input.required<CardFormValue>();
+  /** A barcode read with the camera; a new one replaces the card number and barcode type. */
+  readonly scanned = input<ScannedBarcode>();
   /** An existing card: offers delete and reload. */
   readonly editing = input(false);
   /** Saves the values and returns what is wrong with them; empty means nothing to show. */
   readonly save =
     input.required<(value: CardFormValue) => Promise<readonly FormProblem[]>>();
+  readonly scanRequested = output<void>();
   readonly deleteRequested = output<void>();
   readonly reloadRequested = output<void>();
 
   protected readonly barcodeTypes = BARCODE_TYPE_OPTIONS;
 
-  private readonly model = linkedSignal<CardFormValue>(() => this.value());
+  private readonly model = linkedSignal<CardFormSource, CardFormValue>({
+    source: () => ({ value: this.value(), scanned: this.scanned() }),
+    computation: ({ value, scanned }, previous) => {
+      if (previous?.source.value !== value) return value;
+      return { ...previous.value, ...scanned };
+    },
+  });
 
   protected readonly form = form(this.model, (path) => {
     requiredText(path.name, 'Name');
