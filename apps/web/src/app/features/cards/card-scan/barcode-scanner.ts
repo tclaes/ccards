@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { Button } from '@ui';
 import { createBarcodeReader } from './barcode-reader';
-import { describeScanError, openCamera, stopCamera } from './camera';
+import { NO_CAMERA, describeScanError, openCamera, stopCamera } from './camera';
 import type { BarcodeReader, ScannedBarcode } from './card-scan.model';
 
 /** Pause between two frames, so decoding leaves room for the rest of the page. */
@@ -92,7 +92,10 @@ export class BarcodeScanner {
       if (this.#destroyed) return stopCamera(stream);
       this.stream.set(stream);
 
-      const barcode = await this.#readUntilFound(await createBarcodeReader());
+      const barcode = await this.#readUntilFound(
+        stream,
+        await createBarcodeReader(),
+      );
       const dialog = this.dialog().nativeElement;
       // Cancelled while the last frame was being read: the close event is still to come.
       if (!barcode || !dialog.open) return;
@@ -107,9 +110,12 @@ export class BarcodeScanner {
   }
 
   async #readUntilFound(
+    stream: MediaStream,
     read: BarcodeReader,
   ): Promise<ScannedBarcode | undefined> {
     while (!this.#destroyed) {
+      // Unplugged, or taken away by the browser: the video would freeze without a word.
+      if (!stream.active) throw new DOMException('Camera stopped', NO_CAMERA);
       const frame = this.#grabFrame();
       const barcode = frame && (await read(frame));
       if (barcode && !this.#destroyed) return barcode;

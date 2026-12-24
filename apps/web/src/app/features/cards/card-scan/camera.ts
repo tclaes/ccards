@@ -1,4 +1,5 @@
-const NO_CAMERA = 'NotFoundError';
+/** The name of the error that browsers give when there is no camera. */
+export const NO_CAMERA = 'NotFoundError';
 
 const PROBLEMS = new Map([
   [

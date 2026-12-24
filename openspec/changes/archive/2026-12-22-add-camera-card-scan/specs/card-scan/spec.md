@@ -62,6 +62,10 @@ When the camera cannot be used, the dialog SHALL say why and that the number can
 - **WHEN** the device has no camera, or the page is not served over a secure connection
 - **THEN** the dialog says that no camera is available
 
+#### Scenario: Camera stops while scanning
+- **WHEN** the camera is disconnected or taken away while the scanner is open
+- **THEN** the dialog says that no camera is available
+
 #### Scenario: Another failure
 - **WHEN** the camera is in use by another app or the scanner fails to load
 - **THEN** the dialog says that the scanner could not be started

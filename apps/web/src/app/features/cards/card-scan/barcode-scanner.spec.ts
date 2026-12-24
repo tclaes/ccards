@@ -8,7 +8,10 @@ const stubBarcodeDetector = (...fake: Parameters<typeof fakeBarcodeDetector>) =>
   vi.stubGlobal('BarcodeDetector', fakeBarcodeDetector(...fake));
 
 const track = { stop: vi.fn() };
-const stream = { getTracks: () => [track] } as unknown as MediaStream;
+const stream = {
+  active: true,
+  getTracks: () => [track],
+} as unknown as MediaStream;
 
 function stubCamera(getUserMedia?: () => Promise<MediaStream>) {
   const spy = getUserMedia && vi.fn(getUserMedia);
@@ -188,6 +191,14 @@ describe('BarcodeScanner', () => {
       stubCamera(undefined);
 
       expect(alertText(await open())).toContain('No camera is available');
+    });
+
+    it('says so when the camera stops while scanning', async () => {
+      const stopped = { ...stream, active: false };
+      stubCamera(async () => stopped);
+
+      expect(alertText(await open())).toContain('No camera is available');
+      expect(closed).toEqual([]);
     });
 
     it('turns the camera off when reading fails', async () => {
