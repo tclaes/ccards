@@ -6,6 +6,11 @@
   overscroll-behavior: contain;
 }
 
+.dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 .title {
   font-size: var(--font-size-lg);
   margin-bottom: var(--space-3);

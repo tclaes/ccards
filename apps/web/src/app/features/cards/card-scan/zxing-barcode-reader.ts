@@ -44,16 +44,29 @@ export function createZxingBarcodeReader(): BarcodeReader {
     // One black point per area copes with shadows, one for the whole frame with camera noise.
     const local = new BinaryBitmap(new HybridBinarizer(source));
     const global = new BinaryBitmap(new GlobalHistogramBinarizer(source));
-    const result =
-      decode(qrDecoder, local) ??
-      decode(qrDecoder, global) ??
-      decode(barDecoder, global) ??
-      decode(barDecoder, onItsSide(pixels, width, height));
-
-    const barcodeType = result && BARCODE_TYPES.get(result.getBarcodeFormat());
-    if (!barcodeType) return undefined;
-    return { cardNumber: result.getText(), barcodeType };
+    const attempts = [
+      () => decode(qrDecoder, local),
+      () => decode(qrDecoder, global),
+      () => decode(barDecoder, global),
+      () => decode(barDecoder, onItsSide(pixels, width, height)),
+    ];
+    for (const attempt of attempts) {
+      const result = attempt();
+      const barcodeType =
+        result && BARCODE_TYPES.get(result.getBarcodeFormat());
+      if (barcodeType) return { cardNumber: result.getText(), barcodeType };
+      await yieldToPage();
+    }
+    return undefined;
   };
+}
+
+/**
+ * Lets the page react to a tap between two slow steps. Not `scheduler.yield()`: Safari, where
+ * this reader matters most, does not have it.
+ */
+function yieldToPage(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
 }
 
 /**
