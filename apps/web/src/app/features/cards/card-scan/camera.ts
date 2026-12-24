@@ -25,8 +25,8 @@ export async function openCamera(): Promise<MediaStream> {
   });
 }
 
-export function stopCamera(stream: MediaStream): void {
-  for (const track of stream.getTracks()) track.stop();
+export function stopCamera(stream: MediaStream | null): void {
+  stream?.getTracks().forEach((track) => track.stop());
 }
 
 /** What to tell the user when scanning fails. */

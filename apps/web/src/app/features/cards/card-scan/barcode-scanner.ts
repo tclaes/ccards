@@ -81,7 +81,7 @@ export class BarcodeScanner {
     });
     inject(DestroyRef).onDestroy(() => {
       this.#destroyed = true;
-      this.#turnCameraOff();
+      stopCamera(this.stream());
     });
   }
 
@@ -101,7 +101,7 @@ export class BarcodeScanner {
       dialog.close();
     } catch (error) {
       console.warn('Could not scan a barcode', error);
-      this.#turnCameraOff();
+      stopCamera(this.stream());
       this.problem.set(describeScanError(error));
     }
   }
@@ -110,41 +110,29 @@ export class BarcodeScanner {
     read: BarcodeReader,
   ): Promise<ScannedBarcode | undefined> {
     while (!this.#destroyed) {
-      const barcode = this.#grabFrame() && (await read(this.#frame));
+      const frame = this.#grabFrame();
+      const barcode = frame && (await read(frame));
       if (barcode && !this.#destroyed) return barcode;
       await new Promise((resolve) => setTimeout(resolve, FRAME_PAUSE_MS));
     }
     return undefined;
   }
 
-  /** Copies the centred square that the dialog shows; `false` while the video has no image yet. */
-  #grabFrame(): boolean {
+  /** The centred square that the dialog shows; nothing while the video has no image yet. */
+  #grabFrame(): HTMLCanvasElement | undefined {
     const video = this.video()?.nativeElement;
     if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-      return false;
+      return undefined;
     }
     const { videoWidth, videoHeight } = video;
+    const frame = this.#frame;
     const size = Math.min(videoWidth, videoHeight);
-    this.#frame.width = size;
-    this.#frame.height = size;
-    this.#frame
+    frame.width = size;
+    frame.height = size;
+    // The canvas cuts off what falls outside the square.
+    frame
       .getContext('2d', { willReadFrequently: true })
-      ?.drawImage(
-        video,
-        (videoWidth - size) / 2,
-        (videoHeight - size) / 2,
-        size,
-        size,
-        0,
-        0,
-        size,
-        size,
-      );
-    return true;
-  }
-
-  #turnCameraOff(): void {
-    const stream = this.stream();
-    if (stream) stopCamera(stream);
+      ?.drawImage(video, (size - videoWidth) / 2, (size - videoHeight) / 2);
+    return frame;
   }
 }

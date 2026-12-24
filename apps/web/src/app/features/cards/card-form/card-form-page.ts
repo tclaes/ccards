@@ -146,8 +146,7 @@ export class CardFormPage {
 
   protected onScannerClosed(barcode: ScannedBarcode | undefined): void {
     this.scanning.set(false);
-    // Cancelled: keep the form as it is.
-    if (!barcode) return;
+    // Nothing when cancelled, which leaves the form as it is.
     this.scanned.set(barcode);
   }
 

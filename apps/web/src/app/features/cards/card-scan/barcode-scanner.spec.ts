@@ -106,8 +106,8 @@ describe('BarcodeScanner', () => {
 
     expect(drawImage).toHaveBeenCalledWith(
       expect.any(HTMLVideoElement),
-      ...[420, 0, 1080, 1080],
-      ...[0, 0, 1080, 1080],
+      -420,
+      0,
     );
   });
 
