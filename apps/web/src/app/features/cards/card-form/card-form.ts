@@ -14,15 +14,10 @@ import type { ScannedBarcode } from '../card-scan/card-scan.model';
 import { cardNumberError } from './card-number';
 import {
   BARCODE_TYPE_OPTIONS,
+  type CardFormSource,
   type CardFormValue,
   EMPTY_CARD_FORM,
 } from './card-form.model';
-
-/** What the form's values are derived from. */
-interface CardFormSource {
-  value: CardFormValue;
-  scanned: ScannedBarcode | undefined;
-}
 
 function formField(name: string | undefined): keyof CardFormValue | undefined {
   return name !== undefined && name in EMPTY_CARD_FORM
