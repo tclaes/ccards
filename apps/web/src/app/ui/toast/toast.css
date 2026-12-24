@@ -15,6 +15,7 @@
 }
 
 .message {
+  align-self: center;
   flex: 1;
   white-space: pre-line;
 }
