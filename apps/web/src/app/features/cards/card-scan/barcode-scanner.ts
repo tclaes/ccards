@@ -26,16 +26,18 @@ const FRAME_PAUSE_MS = 150;
   template: `
     <dialog
       #dialog
+      class="dialog"
       aria-labelledby="barcode-scanner-title"
       (close)="closed.emit(scanned)"
     >
       <article>
-        <h1 id="barcode-scanner-title">Scan barcode</h1>
+        <h1 class="title" id="barcode-scanner-title">Scan barcode</h1>
         @if (problem(); as message) {
           <p role="alert">{{ message }}</p>
         } @else {
           <video
             #video
+            class="preview"
             autoplay
             playsinline
             [muted]="true"
@@ -43,7 +45,13 @@ const FRAME_PAUSE_MS = 150;
           ></video>
           <p>Hold the barcode of your card inside the frame.</p>
         }
-        <button appButton type="button" autofocus (click)="dialog.close()">
+        <button
+          appButton
+          class="cancel"
+          type="button"
+          autofocus
+          (click)="dialog.close()"
+        >
           Cancel
         </button>
       </article>

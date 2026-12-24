@@ -65,12 +65,9 @@ function onItsSide(
   width: number,
   height: number,
 ): BinaryBitmap {
-  const swapped = new Uint8ClampedArray(pixels.length);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      swapped[x * height + y] = pixels[y * width + x];
-    }
-  }
+  const swapped = pixels.map(
+    (_, i) => pixels[(i % height) * width + Math.floor(i / height)],
+  );
   return new BinaryBitmap(
     new GlobalHistogramBinarizer(
       new RGBLuminanceSource(swapped, height, width),

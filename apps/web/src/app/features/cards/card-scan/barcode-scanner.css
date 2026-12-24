@@ -2,17 +2,17 @@
   display: contents;
 }
 
-dialog:modal {
+.dialog {
   overscroll-behavior: contain;
 }
 
-h1 {
+.title {
   font-size: var(--font-size-lg);
   margin-bottom: var(--space-3);
 }
 
 /* The square that is read: the scanner crops each frame the same way. */
-video {
+.preview {
   aspect-ratio: 1;
   background: var(--color-control-surface);
   border-radius: var(--radius-lg);
@@ -23,7 +23,7 @@ video {
   object-fit: cover;
 }
 
-button {
+.cancel {
   display: block;
   margin-inline-start: auto;
 }
