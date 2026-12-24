@@ -14,10 +14,10 @@ function frame(
   size = SIZE,
 ): HTMLCanvasElement {
   const data = new Uint8ClampedArray(size * size * 4).fill(255);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      if (isDark(x, y))
-        data.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3);
+  for (let start = 0; start < data.length; start += 4) {
+    const pixel = start / 4;
+    if (isDark(pixel % size, Math.floor(pixel / size))) {
+      data.fill(0, start, start + 3);
     }
   }
   const context = { getImageData: () => ({ data }) };

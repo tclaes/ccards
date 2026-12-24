@@ -130,6 +130,24 @@ describe('CardFormPage', () => {
     await fill('Card number', 'AB-1234');
   }
 
+  const scanner = () =>
+    fixture.debugElement.query(By.directive(BarcodeScanner));
+
+  async function openScanner(): Promise<void> {
+    // The scanner itself has its own tests; here there is no camera, so it only warns.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Scan barcode'))!
+      .click();
+    await settle();
+  }
+
+  async function scan(result: ScannedBarcode | undefined): Promise<void> {
+    await openScanner();
+    scanner().componentInstance.closed.emit(result);
+    await settle();
+  }
+
   const toasts = () => TestBed.inject(NotificationService).notifications();
 
   describe('create', () => {
@@ -293,22 +311,6 @@ describe('CardFormPage', () => {
         cardNumber: '4006381333931',
         barcodeType: BarcodeType.Ean13,
       };
-      const scanner = () =>
-        fixture.debugElement.query(By.directive(BarcodeScanner));
-
-      // The scanner itself has its own tests; here there is no camera, so it only warns.
-      beforeEach(() => {
-        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      });
-
-      async function scan(result: ScannedBarcode | undefined): Promise<void> {
-        Array.from(el.querySelectorAll('button'))
-          .find((b) => b.textContent?.includes('Scan barcode'))!
-          .click();
-        await settle();
-        scanner().componentInstance.closed.emit(result);
-        await settle();
-      }
 
       it('fills in the number and type, and keeps the other fields', async () => {
         await fill('Name', 'Clubkaart');
@@ -383,15 +385,9 @@ describe('CardFormPage', () => {
     });
 
     it('does not reopen the scanner for another card', async () => {
-      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       await openEdit();
-      fixture.debugElement
-        .query(By.css('app-card-form'))
-        .triggerEventHandler('scanRequested');
-      await settle();
-      expect(
-        fixture.debugElement.query(By.directive(BarcodeScanner)),
-      ).not.toBeNull();
+      await openScanner();
+      expect(scanner()).not.toBeNull();
 
       pathParams.next(convertToParamMap({ id: 'c2' }));
       await settle();
@@ -399,25 +395,12 @@ describe('CardFormPage', () => {
       await settle();
 
       expect(input('Name').value).toBe('Clubkaart');
-      expect(
-        fixture.debugElement.query(By.directive(BarcodeScanner)),
-      ).toBeNull();
+      expect(scanner()).toBeNull();
     });
 
     it('sends a scanned number and type as changes', async () => {
       await openEdit();
-      fixture.debugElement
-        .query(By.css('app-card-form'))
-        .triggerEventHandler('scanRequested');
-      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      await settle();
-      fixture.debugElement
-        .query(By.directive(BarcodeScanner))
-        .componentInstance.closed.emit({
-          cardNumber: '96385074',
-          barcodeType: BarcodeType.Ean8,
-        });
-      await settle();
+      await scan({ cardNumber: '96385074', barcodeType: BarcodeType.Ean8 });
       await submit();
 
       expect(request('PATCH', '/api/cards/c1').request.body).toEqual({
