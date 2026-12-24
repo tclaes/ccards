@@ -187,6 +187,13 @@ describe('BarcodeScanner', () => {
       expect(closed).toEqual([]);
     });
 
+    it('says there is no camera when Safari reports it as an OverconstrainedError', async () => {
+      // In Safari this error is not a DOMException.
+      stubCamera(() => Promise.reject({ name: 'OverconstrainedError' }));
+
+      expect(alertText(await open())).toContain('No camera is available');
+    });
+
     it('says there is no camera on an insecure page', async () => {
       stubCamera(undefined);
 
