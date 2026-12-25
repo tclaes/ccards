@@ -1,5 +1,12 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CardsService } from '@ccards/api-client';
@@ -13,6 +20,8 @@ import {
 } from '@core/http/error.interceptor';
 import { NotificationService } from '@core/notification/notification.service';
 import type { FormProblem } from '@shared/utils/form/form-problem.model';
+import { BarcodeScanner } from '../card-scan/barcode-scanner';
+import type { ScannedBarcode } from '../card-scan/card-scan.model';
 import { CardForm } from './card-form';
 import {
   type CardFormValue,
@@ -34,7 +43,14 @@ const CONFLICT_MESSAGE =
 /** Adds a card (`/cards/new`) or edits one (`/cards/:id/edit`). */
 @Component({
   selector: 'app-card-form-page',
-  imports: [CardForm, CardLoadError, ConfirmDialog, LoadingIndicator, NotFound],
+  imports: [
+    BarcodeScanner,
+    CardForm,
+    CardLoadError,
+    ConfirmDialog,
+    LoadingIndicator,
+    NotFound,
+  ],
   template: `
     <h1>{{ id() ? 'Edit card' : 'Add card' }}</h1>
     @switch (view()) {
@@ -55,10 +71,15 @@ const CONFLICT_MESSAGE =
         <app-card-form
           [value]="formValue()"
           [editing]="!!id()"
+          [scanned]="scanned()"
           [save]="save"
+          (scanRequested)="scanning.set(true)"
           (deleteRequested)="confirmingDelete.set(true)"
           (reloadRequested)="card.reload()"
         />
+        @if (scanning()) {
+          <app-barcode-scanner (closed)="onScannerClosed($event)" />
+        }
         @if (card.value(); as saved) {
           <app-confirm-dialog
             [open]="confirmingDelete()"
@@ -88,6 +109,12 @@ export class CardFormPage {
   );
 
   protected readonly confirmingDelete = signal(false);
+  /** Off again for another card, so going back in the history does not reopen the camera. */
+  protected readonly scanning = linkedSignal({
+    source: this.id,
+    computation: () => false,
+  });
+  protected readonly scanned = signal<ScannedBarcode | undefined>(undefined);
 
   protected readonly card = resource({
     params: () => this.id(),
@@ -115,6 +142,12 @@ export class CardFormPage {
     // Depending on how the resource wraps a failure, the HTTP error is the error or its cause.
     const http = error instanceof HttpErrorResponse ? error : error?.cause;
     return http instanceof HttpErrorResponse && http.status === 404;
+  }
+
+  protected onScannerClosed(barcode: ScannedBarcode | undefined): void {
+    this.scanning.set(false);
+    // Nothing when cancelled, which leaves the form as it is.
+    this.scanned.set(barcode);
   }
 
   protected async remove(id: string): Promise<void> {
