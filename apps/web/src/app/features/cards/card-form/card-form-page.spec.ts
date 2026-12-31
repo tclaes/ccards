@@ -5,6 +5,7 @@ import {
 } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import {
   ActivatedRoute,
   Router,
@@ -17,6 +18,8 @@ import type { Card } from '@ccards/api-client';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { DIALOG_CHOICE } from '@ui';
 import { NotificationService } from '@core/notification/notification.service';
+import { BarcodeScanner } from '../card-scan/barcode-scanner';
+import type { ScannedBarcode } from '../card-scan/card-scan.model';
 import { CardFormPage } from './card-form-page';
 
 @Component({ template: '' })
@@ -125,6 +128,24 @@ describe('CardFormPage', () => {
     await fill('Name', 'Clubkaart');
     await fill('Store', 'Delhaize');
     await fill('Card number', 'AB-1234');
+  }
+
+  const scanner = () =>
+    fixture.debugElement.query(By.directive(BarcodeScanner));
+
+  async function openScanner(): Promise<void> {
+    // The scanner itself has its own tests; here there is no camera, so it only warns.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Scan barcode'))!
+      .click();
+    await settle();
+  }
+
+  async function scan(result: ScannedBarcode | undefined): Promise<void> {
+    await openScanner();
+    scanner().componentInstance.closed.emit(result);
+    await settle();
   }
 
   const toasts = () => TestBed.inject(NotificationService).notifications();
@@ -285,6 +306,52 @@ describe('CardFormPage', () => {
       ).toContain('is not supported');
     });
 
+    describe('scan', () => {
+      const ean: ScannedBarcode = {
+        cardNumber: '4006381333931',
+        barcodeType: BarcodeType.Ean13,
+      };
+
+      it('fills in the number and type, and keeps the other fields', async () => {
+        await fill('Name', 'Clubkaart');
+        await scan(ean);
+
+        expect(input('Card number').value).toBe('4006381333931');
+        expect(input('Barcode type').value).toBe(BarcodeType.Ean13);
+        expect(input('Name').value).toBe('Clubkaart');
+        expect(scanner()).toBeNull();
+        http.expectNone('/api/cards');
+      });
+
+      it('fills in the same card again after a change by hand', async () => {
+        await scan({ ...ean });
+        await fill('Card number', '1');
+        await scan({ ...ean });
+
+        expect(input('Card number').value).toBe('4006381333931');
+      });
+
+      it('leaves the form as it was when cancelled', async () => {
+        await fill('Card number', 'AB-1');
+        await scan(undefined);
+
+        expect(input('Card number').value).toBe('AB-1');
+        expect(scanner()).toBeNull();
+      });
+
+      it('validates a scanned number like a typed one', async () => {
+        await fillValidCreate();
+        await scan({
+          cardNumber: 'x'.repeat(101),
+          barcodeType: BarcodeType.QrCode,
+        });
+        await submit();
+
+        expect(el.textContent).toContain('at most 100 characters');
+        http.expectNone('/api/cards');
+      });
+    });
+
     it('has no delete action', () => {
       expect(el.textContent).not.toContain('Delete');
     });
@@ -315,6 +382,32 @@ describe('CardFormPage', () => {
       req.flush({ ...saved, name: 'Bonus', version: 4 });
       await settle();
       expect(navigate).toHaveBeenCalledWith(['/cards']);
+    });
+
+    it('does not reopen the scanner for another card', async () => {
+      await openEdit();
+      await openScanner();
+      expect(scanner()).not.toBeNull();
+
+      pathParams.next(convertToParamMap({ id: 'c2' }));
+      await settle();
+      http.expectOne('/api/cards/c2').flush({ ...saved, id: 'c2' });
+      await settle();
+
+      expect(input('Name').value).toBe('Clubkaart');
+      expect(scanner()).toBeNull();
+    });
+
+    it('sends a scanned number and type as changes', async () => {
+      await openEdit();
+      await scan({ cardNumber: '96385074', barcodeType: BarcodeType.Ean8 });
+      await submit();
+
+      expect(request('PATCH', '/api/cards/c1').request.body).toEqual({
+        cardNumber: '96385074',
+        barcodeType: BarcodeType.Ean8,
+        version: 3,
+      });
     });
 
     it('sets a cleared optional field to null', async () => {

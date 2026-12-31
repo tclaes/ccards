@@ -1,5 +1,6 @@
 import { BarcodeType } from '@ccards/api-client';
 import type { Card, CardInput, CardPatch } from '@ccards/api-client';
+import type { ScannedBarcode } from '../card-scan/card-scan.model';
 
 /** What the form edits. Optional fields are empty strings, never null. */
 export interface CardFormValue {
@@ -56,4 +57,10 @@ export function toCardPatch(card: Card, value: CardFormValue): CardPatch {
   if (value.color !== before.color) patch.color = value.color || null;
   if (value.note !== before.note) patch.note = value.note || null;
   return patch;
+}
+
+/** What the form's values are derived from. */
+export interface CardFormSource {
+  value: CardFormValue;
+  scanned: ScannedBarcode | undefined;
 }

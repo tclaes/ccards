@@ -258,6 +258,14 @@ The public auth endpoints are limited with [Bucket4j](https://github.com/bucket4
 - **CORS:** there is none on purpose. The web app and the API share an origin (`nx serve web` proxies `/api`), so browsers may refuse every other origin. If the web app ever moves to another origin, allow exactly that one, and note that the refresh cookie is `SameSite=Strict`.
 - **CSRF:** access tokens are sent in a header that a foreign page cannot set, so only the refresh cookie could be abused. It is `SameSite=Strict`, so browsers do not send it on requests from other sites, and it is limited to `/api/auth`. The endpoints that take a body accept only JSON, which a foreign page cannot send without a CORS preflight, and that is refused. What remains is a page on a sibling subdomain, which counts as the same site: it could trigger a refresh or a logout but never read the new token. Hence no CSRF tokens; revisit this before hosting untrusted content on a sibling subdomain.
 
+## Scanning a card with the camera
+
+"Scan barcode" on the card form (`features/cards/card-scan`) reads the card number and barcode type with the camera and fills them in; saving stays a separate step.
+
+- **Decoders:** the browser's `BarcodeDetector` is used only when it knows all five card types (Chrome on Android). Every other browser, including iOS Safari, gets [zxing-js](https://github.com/zxing-js/library), which is downloaded the first time someone scans there.
+- **Privacy:** frames are read on the device and never sent or stored. The camera turns off when the dialog closes.
+- **HTTPS only:** browsers give a page the camera only on `https://` or `http://localhost`. To try it on a phone, serve the app over HTTPS (for example through a tunnel); on `http://<your-ip>:4200` the dialog says that no camera is available. If the app ever sends a `Permissions-Policy` header, it must allow `camera=(self)`.
+
 ## Card write API
 
 `POST /api/cards`, `PATCH /api/cards/{id}` and `DELETE /api/cards/{id}` (contract: `libs/api-contract/openapi.yaml`, code: `CardController` -> `CardService`).

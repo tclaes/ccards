@@ -49,15 +49,15 @@ Rules:
 
 ## After coding is complete
 
-The two steps below use the `sentry-skills` plugin. If it is not installed in your session (for example in cloud sessions), skip both steps, carry on, and say in your reply that the simplifier and review were not run so the user can run them locally before merging. Do not substitute another skill silently.
+The two steps below use skills copied from [getsentry/skills](https://github.com/getsentry/skills) into `.claude/skills/`, so they are available in every session, including cloud sessions. Where a skill's general advice conflicts with `docs/CODING_STYLES.md` or `docs/ARCHITECTURE.md`, the repository's documents win.
 
-**When the implementation is finished (all tasks done, tests passing) and before you commit or open the pull request, run `/sentry-skills:code-simplifier`** on the code you changed. It simplifies and cleans up recently modified code without changing behavior.
+**When the implementation is finished (all tasks done, tests passing) and before you commit or open the pull request, run `/sentry-code-simplifier`** on the code you changed. It simplifies and cleans up recently modified code without changing behavior.
 
 - Only run it on the files you changed in this task, not on the whole repository.
 - After it makes changes, re-run the checks for the touched projects (`npx nx affected -t lint test build`) and make sure they still pass.
 - Skip it for changes that touch no code (docs-only, OpenSpec artifacts only) and say so in your reply.
 
-**After the simplifier has run (and the checks pass again), run `/sentry-skills:code-review`** on the same changes, still before you commit or open the pull request.
+**After the simplifier has run (and the checks pass again), run `/sentry-code-review`** on the same changes, still before you commit or open the pull request.
 
 - Fix the findings that are correct and in scope, then re-run `npx nx affected -t lint test build`. Mention findings you deliberately did not fix, with the reason, in your reply.
 - Order matters: simplifier first, review second, so the review sees the final code.

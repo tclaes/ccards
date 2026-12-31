@@ -9,3 +9,11 @@
   margin: 0;
   padding: var(--space-1);
 }
+
+/* A fingertip is less precise than a mouse pointer. */
+@media (pointer: coarse) {
+  :host {
+    min-block-size: var(--size-touch-target);
+    min-inline-size: var(--size-touch-target);
+  }
+}

@@ -35,4 +35,5 @@
   --size-notification-max: 28rem;
   --size-tile-height: 7rem;
   --size-tile-min: 10rem;
+  --size-touch-target: 2.75rem;
 }
