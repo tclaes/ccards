@@ -23,6 +23,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     req.url.startsWith('/api/') && !req.url.startsWith(AUTH_API_PATH);
   const store = inject(AuthStore);
   const token = store.accessToken();
+  const userId = store.userId();
   if (!isApiCall || !token) return next(req);
 
   const router = inject(Router);
@@ -31,6 +32,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
         return throwError(() => error);
       }
+      // The session ended or changed hands while this call was on its way: it is not for the next one.
+      if (store.userId() !== userId) return throwError(() => error);
       // Another call renewed the token while this one was on its way: use that one.
       const current = store.accessToken();
       if (current && current !== token) return next(withToken(req, current));

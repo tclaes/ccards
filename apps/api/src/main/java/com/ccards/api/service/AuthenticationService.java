@@ -13,6 +13,8 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ccards.api.ratelimit.RateLimit;
+import com.ccards.api.ratelimit.RateLimiter;
 import com.ccards.api.repository.RefreshToken;
 import com.ccards.api.repository.RefreshTokenRepository;
 import com.ccards.api.repository.User;
@@ -38,20 +40,25 @@ public class AuthenticationService {
 
 	private final AccessTokenIssuer accessTokens;
 
+	private final RateLimiter rateLimiter;
+
 	private final Clock clock;
 
 	AuthenticationService(AuthenticationManager authenticationManager, UserRepository users,
-			RefreshTokenRepository refreshTokens, AccessTokenIssuer accessTokens, Clock clock) {
+			RefreshTokenRepository refreshTokens, AccessTokenIssuer accessTokens, RateLimiter rateLimiter,
+			Clock clock) {
 		this.authenticationManager = authenticationManager;
 		this.users = users;
 		this.refreshTokens = refreshTokens;
 		this.accessTokens = accessTokens;
+		this.rateLimiter = rateLimiter;
 		this.clock = clock;
 	}
 
-	/** Checks the password of an active account and starts a login. */
+	/** Checks the password of an active account and starts a login. Every attempt counts for the limit. */
 	@Transactional
 	public IssuedTokens login(String email, String password) {
+		rateLimiter.consume(RateLimit.LOGIN_PER_EMAIL, EmailAddresses.rateLimitKey(email));
 		String normalised = EmailAddresses.normalise(email);
 		try {
 			authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(normalised, password));
@@ -119,7 +126,7 @@ public class AuthenticationService {
 		String refreshToken = SecureTokens.newToken();
 		refreshTokens.save(new RefreshToken(user, familyId, SecureTokens.hash(refreshToken),
 				clock.instant().plus(REFRESH_TOKEN_LIFETIME)));
-		return new IssuedTokens(accessTokens.issue(user), AccessTokenIssuer.LIFETIME, refreshToken,
+		return new IssuedTokens(user.getId(), accessTokens.issue(user), AccessTokenIssuer.LIFETIME, refreshToken,
 				REFRESH_TOKEN_LIFETIME);
 	}
 

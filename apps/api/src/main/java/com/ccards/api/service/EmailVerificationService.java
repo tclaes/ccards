@@ -10,6 +10,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ccards.api.ratelimit.RateLimit;
+import com.ccards.api.ratelimit.RateLimiter;
 import com.ccards.api.repository.EmailVerificationToken;
 import com.ccards.api.repository.EmailVerificationTokenRepository;
 import com.ccards.api.repository.User;
@@ -39,15 +41,18 @@ public class EmailVerificationService {
 
 	private final ApplicationEventPublisher events;
 
+	private final RateLimiter rateLimiter;
+
 	private final Clock clock;
 
 	private final Validator validator;
 
 	EmailVerificationService(EmailVerificationTokenRepository tokens, UserRepository users,
-			ApplicationEventPublisher events, Clock clock, Validator validator) {
+			ApplicationEventPublisher events, RateLimiter rateLimiter, Clock clock, Validator validator) {
 		this.tokens = tokens;
 		this.users = users;
 		this.events = events;
+		this.rateLimiter = rateLimiter;
 		this.clock = clock;
 		this.validator = validator;
 	}
@@ -81,6 +86,7 @@ public class EmailVerificationService {
 	public void resend(String email) {
 		EmailInput input = new EmailInput(EmailAddresses.normalise(email));
 		validate(input);
+		rateLimiter.consume(RateLimit.MAIL_PER_EMAIL, EmailAddresses.rateLimitKey(email));
 		users.findByEmailIgnoreCase(input.email())
 			.filter(user -> user.getStatus() == UserStatus.PENDING_VERIFICATION)
 			.ifPresent(this::issueToken);

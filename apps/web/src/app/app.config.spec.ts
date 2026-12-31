@@ -20,7 +20,12 @@ describe('appConfig', () => {
     const initialized = TestBed.inject(ApplicationInitStatus).donePromise;
     TestBed.inject(HttpTestingController)
       .expectOne('/api/auth/refresh')
-      .flush({ accessToken: 'abc', tokenType: 'Bearer', expiresIn: 900 });
+      .flush({
+        accessToken: 'abc',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        userId: 'tom',
+      });
     await initialized;
 
     expect(TestBed.inject(AuthStore).isLoggedIn()).toBe(true);

@@ -39,8 +39,9 @@ describe('authInterceptor', () => {
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
   });
 
-  const tokens = (accessToken: string) => ({
+  const tokens = (accessToken: string, userId = 'tom') => ({
     accessToken,
+    userId,
     tokenType: 'Bearer',
     expiresIn: 900,
   });
@@ -140,6 +141,40 @@ describe('authInterceptor', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/login'], {
       queryParams: { returnUrl: router.url },
     });
+  });
+
+  it('never repeats a call with the token of another account', () => {
+    logIn();
+    const statuses: number[] = [];
+    for (const url of ['/api/a', '/api/b']) {
+      client.get(url).subscribe({ error: (e) => statuses.push(e.status) });
+    }
+
+    http.expectOne('/api/a').flush(problem, unauthorized);
+    http.expectOne('/api/auth/refresh').flush(tokens('of-ann', 'ann'));
+    // Refused after the switch was noticed: a new refresh would log this tab in as Ann.
+    http.expectOne('/api/b').flush(problem, unauthorized);
+
+    http.verify();
+    expect(statuses).toEqual([401, 401]);
+    expect(store.isLoggedIn()).toBe(false);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/login'], {
+      queryParams: { returnUrl: router.url },
+    });
+  });
+
+  it('does not repeat a call for someone who logged in since', () => {
+    logIn();
+    let status: number | undefined;
+    client.get('/api/a').subscribe({ error: (e) => (status = e.status) });
+    const call = http.expectOne('/api/a');
+    store.login({ email: 'ann@example.com', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(tokens('of-ann', 'ann'));
+    call.flush(problem, unauthorized);
+
+    http.verify();
+    expect(status).toBe(401);
+    expect(store.accessToken()).toBe('of-ann');
   });
 
   it('does not refresh a second time when the repeated call is also refused', () => {

@@ -65,3 +65,23 @@ ccards:
   auth:
     # Refresh-token cookie only over HTTPS; application-local.yml turns it off.
     cookie-secure: true
+  # At most `capacity` requests at once; used capacity comes back evenly over
+  # `period`. Behind a reverse proxy, first read "Rate limits" in the README:
+  # otherwise all clients share the proxy's address, and so one limit.
+  rate-limits:
+    # Client address: login, register, verify and reset calls together.
+    auth-per-ip:
+      capacity: 30
+      period: 15m
+    # Client address: refresh (every page load) and logout.
+    session-per-ip:
+      capacity: 120
+      period: 1m
+    # E-mail address: login attempts, successful or not.
+    login-per-email:
+      capacity: 10
+      period: 15m
+    # E-mail address: verification and reset mails together.
+    mail-per-email:
+      capacity: 5
+      period: 1h

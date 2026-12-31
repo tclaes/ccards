@@ -3,6 +3,11 @@ package com.ccards.api.error;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ccards.errortest.ErrorTestController;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.http.HttpHeaders;
+import java.util.UUID;
+import com.ccards.api.controller.AccessTokens;
+import com.ccards.api.service.AccessTokenIssuer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -23,6 +28,14 @@ class ErrorHandlingTests {
 
 	@Autowired
 	private RestTestClient client;
+
+	/** Every path needs a token unless it is public; these tests are about what comes after that check. */
+	@BeforeEach
+	void logIn(@Autowired AccessTokenIssuer issuer) {
+		client = client.mutate()
+			.defaultHeader(HttpHeaders.AUTHORIZATION, AccessTokens.bearer(issuer, UUID.randomUUID()))
+			.build();
+	}
 
 	private ResponseSpec post(String body) {
 		return client.post().uri("/test-errors/body")

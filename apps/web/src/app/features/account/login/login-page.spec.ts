@@ -74,7 +74,12 @@ describe('LoginPage', () => {
       .expectOne('/api/auth/login')
       .flush(
         status === 200
-          ? { accessToken: 'abc', tokenType: 'Bearer', expiresIn: 900 }
+          ? {
+              accessToken: 'abc',
+              tokenType: 'Bearer',
+              expiresIn: 900,
+              userId: 'tom',
+            }
           : { title: 'Unauthorized', status },
         { status, statusText: 'Whatever' },
       );
@@ -130,6 +135,24 @@ describe('LoginPage', () => {
       '/verify-email',
     );
     expect(TestBed.inject(NotificationService).notifications()).toEqual([]);
+    expect(input('E-mail').value).toBe('tom@example.com');
+  });
+
+  it('shows the message of a rate limit and keeps the form filled in', async () => {
+    await setup();
+    await submit('tom@example.com', 'secret');
+    http
+      .expectOne('/api/auth/login')
+      .flush(
+        { title: 'Too Many Requests', status: 429, detail: 'Wait a while.' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+    fixture.detectChanges();
+
+    expect(TestBed.inject(NotificationService).notifications()[0].message).toBe(
+      'Wait a while.',
+    );
+    expect(alert()).toBeNull();
     expect(input('E-mail').value).toBe('tom@example.com');
   });
 

@@ -2,26 +2,22 @@ package com.ccards.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,7 +36,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 
 /**
@@ -51,7 +46,8 @@ import jakarta.mail.internet.MimeMessage;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("local") // the default profile has no datasource; @ServiceConnection swaps in the container URL
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+		properties = "ccards.rate-limits.auth-per-ip.capacity=1000") // every test calls from the same address
 @AutoConfigureRestTestClient
 class AuthApiTests {
 
@@ -76,20 +72,16 @@ class AuthApiTests {
 	@MockitoBean
 	private JavaMailSender mailSender;
 
+	private MailInbox inbox;
+
 	@BeforeEach
-	void mailSenderBuildsRealMessages() {
-		given(mailSender.createMimeMessage()).willAnswer(call -> new MimeMessage((Session) null));
+	void collectMails() {
+		inbox = new MailInbox(mailSender);
 	}
 
-	/** The token from the link in the last e-mail sent, which must have gone to this address. */
+	/** The token from the next verification mail to this address. */
 	private String mailedToken(String email) throws Exception {
-		ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
-		verify(mailSender, atLeastOnce()).send(sent.capture());
-		MimeMessage message = sent.getValue();
-		assertThat(message.getAllRecipients()[0].toString()).isEqualTo(email);
-		Matcher link = Pattern.compile("verify-email\\?token=([A-Za-z0-9_-]+)").matcher((String) message.getContent());
-		assertThat(link.find()).isTrue();
-		return link.group(1);
+		return inbox.awaitToken(email, MailInbox.VERIFY);
 	}
 
 	private ResponseSpec post(String uri, Map<String, String> body) {
@@ -247,15 +239,17 @@ class AuthApiTests {
 	}
 
 	@Test
-	void rejectedRegistrationSendsNoMail() {
+	void rejectedRegistrationSendsNoMail() throws Exception {
 		String email = newEmail();
 		register(email, PASSWORD).expectStatus().isCreated();
-		clearInvocations(mailSender);
+		mailedToken(email);
+		String weak = newEmail();
 
 		register(email, PASSWORD).expectStatus().isEqualTo(409);
-		register(newEmail(), "short1").expectStatus().isBadRequest();
+		register(weak, "short1").expectStatus().isBadRequest();
 
-		verify(mailSender, never()).send(any(MimeMessage.class));
+		inbox.assertNoMail(email, MailInbox.VERIFY);
+		inbox.assertNoMail(weak, MailInbox.VERIFY);
 	}
 
 	@Test
@@ -273,10 +267,27 @@ class AuthApiTests {
 	}
 
 	@Test
-	void resendForAnUnknownAddressIs202AndSendsNothing() {
-		post("/api/auth/resend-verification", Map.of("email", newEmail())).expectStatus().isAccepted();
+	void resendForAnUnknownAddressIs202AndSendsNothing() throws Exception {
+		String email = newEmail();
+		post("/api/auth/resend-verification", Map.of("email", email)).expectStatus().isAccepted();
 
-		verify(mailSender, never()).send(any(MimeMessage.class));
+		inbox.assertNoMail(email, MailInbox.VERIFY);
+	}
+
+	@Test
+	void theAnswerDoesNotWaitForTheMailServer() throws Exception {
+		String email = newEmail();
+		register(email, PASSWORD).expectStatus().isCreated();
+		mailedToken(email);
+		CountDownLatch answered = new CountDownLatch(1);
+		CompletableFuture<Boolean> sentAfterTheAnswer = new CompletableFuture<>();
+		willAnswer(call -> sentAfterTheAnswer.complete(answered.await(5, TimeUnit.SECONDS))).given(mailSender)
+			.send(any(MimeMessage.class));
+
+		post("/api/auth/resend-verification", Map.of("email", email)).expectStatus().isAccepted();
+		answered.countDown();
+
+		assertThat(sentAfterTheAnswer.get(10, TimeUnit.SECONDS)).isTrue();
 	}
 
 	@Test
