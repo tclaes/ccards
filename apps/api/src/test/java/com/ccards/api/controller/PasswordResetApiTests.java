@@ -1,7 +1,6 @@
 package com.ccards.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.after;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -28,7 +27,6 @@ import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-
 
 /**
  * Password reset over HTTP against the real migrations on a throwaway PostgreSQL. Skipped without Docker.
